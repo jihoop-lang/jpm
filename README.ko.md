@@ -1,5 +1,7 @@
 # jpm
 
+[Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
+
 [English](README.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
 
 [jihoop-lang](https://github.com/jihoop-lang)의 프로그램을 리눅스 명령으로 설치합니다.

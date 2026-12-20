@@ -1,5 +1,7 @@
 # jpm
 
+[The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
+
 [한국어](README.ko.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
 
 Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native Linux commands. Run
