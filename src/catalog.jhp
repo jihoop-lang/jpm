@@ -1,20 +1,3 @@
-// The built-in catalog works without a network connection until installation.
-// A private catalog uses the same syntax. Paths start beside that file.
-fn defaults() -> *u8 {
-    return `
-app "folio" git "https://github.com/jihoop-lang/folio.git" branch "main"
-    about "Build static sites from Markdown." ko "마크다운으로 정적 웹사이트를 만듭니다."
-app "jlogs" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/logs.jhps"
-    about "Summarize HTTP latency and errors by route." ko "경로별 HTTP 응답 시간과 오류를 요약합니다."
-app "jsales" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/sales.jhps"
-    about "Rank product sales from CSV files." ko "CSV 파일에서 상품별 매출 순위를 계산합니다."
-app "jtop" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/top.jhps"
-    about "Count frequent words from standard input." ko "표준 입력에서 자주 나오는 단어를 셉니다."
-app "tui" git "https://github.com/jihoop-lang/tui.git" branch "main"
-    about "Explore the interactive terminal color gallery." ko "터미널에서 대화형 색상 팔레트를 둘러봅니다."
-`
-}
-
 struct Manager {
     mem: *Arena
     env: **u8
@@ -28,9 +11,11 @@ struct Manager {
 struct App {
     name: *u8
     dep: Dependency
+    library: bool
     entry: *u8
     about: *u8
     ko: *u8
+    project: *u8
     built: *u8
     version: *u8
     commit: *u8
@@ -72,6 +57,7 @@ fn ends_with(s: *u8, suffix: *u8) -> bool {
 }
 
 fn app_kind(p: *App) -> *u8 {
+    if p.library { return "library" }
     var entry = p.built
     if entry == null { entry = p.entry }
     if entry == null { entry = p.dep.location }
@@ -107,7 +93,8 @@ fn add_app(head: **App, p: *App) {
 
 fn read_app(r: *Reader, dir: *u8) -> *App {
     let p = alloc(r.mem, size_of(App)) as *App
-    require_word(r, "app")
+    p.library = spelled(r.tok, "library")
+    require_word(r, if p.library { "library" } else { "app" })
     p.name = read_string(r)
     if !package_name(p.name) { error(r.tok, "invalid command name") }
     if spelled(r.tok, "path") {
@@ -126,29 +113,6 @@ fn read_app(r: *Reader, dir: *u8) -> *App {
     if spelled(r.tok, "about") { read_next(r); p.about = read_string(r) }
     if spelled(r.tok, "ko") { read_next(r); p.ko = read_string(r) }
     return p
-}
-
-fn catalog(m: *Manager) -> *App {
-    let a = m.mem
-    let path = linux_env(m.env, "JPM_CATALOG=")
-    var dir = project_directory(a, ".")
-    if dir == null { fail("cannot resolve current directory") }
-    var s = alloc(a, size_of(Source)) as *Source
-    if path == null {
-        s.path = "<catalog>"
-        s.data = defaults()
-        s.len = length(s.data)
-        s.line = 1
-    } else {
-        let file = file_at(a, dir, path)
-        if !regular_file(a, file) { fail(join(a, "cannot open catalog ", file)) }
-        s = read_source(a, file)
-        dir = dir_name(a, file)
-    }
-    var list: *App = null
-    let r = reader(a, s)
-    while r.tok.kind != TK_EOF { add_app(&list, read_app(r, dir)) }
-    return list
 }
 
 fn folded(ch: u8) -> u8 {
@@ -170,7 +134,7 @@ fn contains_text(s: *u8, q: *u8) -> bool {
 
 fn matches(p: *App, q: *u8) -> bool {
     return q[0] == 0 || contains_text(p.name, q) || contains_text(p.about, q) ||
-        contains_text(p.ko, q) || contains_text(app_kind(p), q)
+        contains_text(p.ko, q) || contains_text(app_kind(p), q) || contains_text(p.dep.location, q)
 }
 
 fn field(b: *Buffer, key: *u8, value: *u8) {
@@ -181,7 +145,7 @@ fn field(b: *Buffer, key: *u8, value: *u8) {
 
 fn receipt(a: *Arena, p: *App) -> *Buffer {
     let b = buffer(a)
-    field(b, "app ", p.name)
+    field(b, if p.library { "library " } else { "app " }, p.name)
     let d = &p.dep
     field(b, if d.git { " git " } else { " path " }, d.location)
     if d.git && d.selector[0] != 0 { field(b, join(a, " ", join(a, d.selector, " ")), d.reference) }

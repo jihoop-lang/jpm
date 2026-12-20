@@ -68,6 +68,10 @@ fn draw_tabs(f: *ui.Frame, v: *View) {
     ui.fill(f, 1, 0, 7, 1, bold(PAPER, MINT))
     ui.text(f, 2, 0, "◆ jpm", bold(PAPER, MINT))
     left(f, 10, 0, w - 18, tr(m, "Program manager", "프로그램 관리"), bold(INK, PANEL))
+    if w >= 56 {
+        let source = if linux_env(m.env, "JPM_CATALOG=") == null { "jihoop-lang" } else { tr(m, "Local", "로컬") }
+        right(f, w - 24, 0, 14, source, ink(MINT, PANEL))
+    }
     right(f, w - 8, 0, 6, tr(m, "l  EN", "l  KO"), ink(FAINT, PANEL))
     if v.mode == SEARCH { draw_input(f, 2, "/ ", v.query); return }
     if v.mode == ADD { draw_input(f, 2, tr(m, "Source", "경로"), v.input); return }
@@ -82,11 +86,11 @@ fn draw_tabs(f: *ui.Frame, v: *View) {
 fn draw_list(f: *ui.Frame, v: *View, w: i64, h: i64) {
     let m = v.m
     let a = f.mem
-    left(f, 2, 4, w - 12, tr(m, "PROGRAMS", "프로그램"), bold(FAINT, PAPER))
+    left(f, 2, 4, w - 12, tr(m, "PACKAGES", "패키지"), bold(FAINT, PAPER))
     let pos = if v.size == 0 { 0 } else { v.index + 1 }
     right(f, w - 13, 4, 11, join(a, ui.decimal(a, pos), join(a, " / ", ui.decimal(a, v.size))), ink(FAINT, PAPER))
     if v.size == 0 {
-        left(f, 2, 5, w - 4, tr(m, "No programs found", "프로그램이 없습니다"), ink(INK, PAPER))
+        left(f, 2, 5, w - 4, tr(m, "No packages found", "패키지가 없습니다"), ink(INK, PAPER))
         return
     }
     var i = 0
@@ -101,7 +105,8 @@ fn draw_list(f: *ui.Frame, v: *View, w: i64, h: i64) {
         if p.built != null { ui.text(f, 3, y, "●", ink(MINT, bg)) }
         else { ui.text(f, 3, y, "○", ink(FAINT, bg)) }
         left(f, 5, y, w - 14, p.name, if active { bold(INK, bg) } else { ink(INK, bg) })
-        right(f, w - 9, y, 7, if script { "Script" } else { "jihoop" }, ink(if script { IRIS } else { GOLD }, bg))
+        let kind = if p.library { tr(m, "Library", "모듈") } else if script { "Script" } else { "jihoop" }
+        right(f, w - 9, y, 7, kind, ink(if p.library { MINT } else if script { IRIS } else { GOLD }, bg))
         i += 1
     }
 }
@@ -123,14 +128,17 @@ fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
     let top = if h >= 6 { y + 1 } else { y }
     left(f, col, top, w - 13, p.name, bold(INK, PANEL))
     right(f, col, top, w, status, ink(if ready { MINT } else { FAINT }, PANEL))
-    let details = if ready { join(a, app_kind(p), join(a, "  ·  ", app_version(a, p))) } else { app_kind(p) }
+    let kind = if p.library { tr(m, "Library", "라이브러리") } else { app_kind(p) }
+    let details = if ready { join(a, kind, join(a, "  ·  ", app_version(a, p))) } else { kind }
     if h >= 4 { left(f, col, top + 1, w, details, ink(IRIS, PANEL)) }
     if h < 8 {
         left(f, col, y + h - 1, w, describe(m, p), ink(FAINT, PANEL))
         return
     }
     var summary = describe(m, p)
-    if summary == p.dep.location && ready && h >= 10 { summary = file_at(a, m.bin, p.name) }
+    if summary == p.dep.location && ready && h >= 10 {
+        summary = if p.library { file_at(a, m.apps, join(a, p.name, "/source")) } else { file_at(a, m.bin, p.name) }
+    }
     wrap(f, col, top + 3, w, 2, summary, ink(INK, PANEL))
     if h >= 10 {
         let title = if p.dep.git { tr(m, "GIT SOURCE", "GIT 저장소") } else { tr(m, "LOCAL SOURCE", "로컬 경로") }
@@ -144,7 +152,7 @@ fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
         left(f, col, y + 10, w, entry, ink(FAINT, PANEL))
     }
     if h >= 14 {
-        let hint = if ready { "jpm run " } else { "jpm install " }
+        let hint = if !ready { "jpm install " } else if p.library { "jpm path " } else { "jpm run " }
         left(f, col, y + h - 2, w, join(a, "$ ", join(a, hint, p.name)), bold(MINT, PANEL))
     }
 }
@@ -155,12 +163,14 @@ fn draw_actions(f: *ui.Frame, v: *View) {
     let y = f.rows - 3
     let w = f.cols - 4
     var keys = tr(m, "↑↓ Move   Tab View   / Search   a Add   ? Help   q Quit", "↑↓ 이동   Tab 전환   / 검색   a 추가   ? 도움말   q 종료")
+    if w >= 66 { keys = tr(m, "↑↓ Move   Tab View   / Search   a Add   s Sync   ? Help   q Quit", "↑↓ 이동   Tab 전환   / 검색   a 추가   s 갱신   ? 도움말   q 종료") }
     if w < 56 { keys = tr(m, "Tab View  / Find  a Add  ?  q", "Tab 전환  / 검색  a 추가  ?  q") }
     var action = tr(m, "a  Add a program", "a  프로그램 추가")
     var color = MINT
     if v.size > 0 {
         let p = v.rows[v.index]
         action = if p.built == null { tr(m, "Enter  Install", "Enter  설치") }
+            else if p.library { tr(m, "Enter  Update    r  Remove", "Enter  업데이트    r  삭제") }
             else { tr(m, "Enter  Update    x  Run    r  Remove", "Enter  업데이트    x  실행    r  삭제") }
     }
     if v.mode == SEARCH || v.mode == ADD {
@@ -180,6 +190,7 @@ fn draw_actions(f: *ui.Frame, v: *View) {
         if v.failed { color = CORAL }
         else {
             var label = tr(m, "Installed ", "설치 완료  ")
+            if equal(v.action, "sync") { label = tr(m, "Registry synced  ", "목록 갱신 완료  ") }
             if equal(v.action, "remove") { label = tr(m, "Removed ", "삭제 완료  ") }
             if equal(v.action, "update") { label = tr(m, "Updated ", "업데이트 완료  ") }
             action = join(a, label, v.notice)

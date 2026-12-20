@@ -1,0 +1,106 @@
+// The default registry is data in the public jpm repository. Search and
+// browsing use a validated local snapshot. Only sync contacts the index.
+fn org_url(a: *Arena, repo: *u8) -> *u8 {
+    if !package_name(repo) { fail("invalid jihoop-lang repository name") }
+    return join(a, "https://github.com/jihoop-lang/", join(a, repo, ".git"))
+}
+
+fn org_package(a: *Arena, p: *App) -> bool {
+    let root = "https://github.com/jihoop-lang/"
+    let url = p.dep.location
+    if !p.dep.git || !starts_with(url, root) || !ends_with(url, ".git") { return false }
+    let name = url + length(root)
+    return package_name(substring(a, name, length(name) - 4))
+}
+
+fn read_catalog(a: *Arena, s: *Source, official: bool) -> *App {
+    var list: *App = null
+    let dir = dir_name(a, s.path)
+    let r = reader(a, s)
+    while r.tok.kind != TK_EOF {
+        let site = r.tok
+        let item = read_app(r, dir)
+        if official && !org_package(a, item) { error(site, "expected a jihoop-lang GitHub repository") }
+        add_app(&list, item)
+    }
+    if official && list == null { fail("empty jihoop-lang registry") }
+    return list
+}
+
+fn registry_path(m: *Manager) -> *u8 { return file_at(m.mem, m.home, "registry.jpm") }
+
+fn official_catalog(m: *Manager) -> *App {
+    let a = m.mem
+    var file = registry_path(m)
+    if !regular_file(a, file) {
+        let exe = linux_link(a, "/proc/self/exe")
+        if exe == null { fail("cannot locate registry, run jpm sync") }
+        let dir = dir_name(a, exe)
+        // Checkout builds live in out/. A managed jpm carries its own copy.
+        file = file_at(a, dir, "registry.jpm")
+        if !regular_file(a, file) && equal(basename(dir), "out") {
+            file = file_at(a, dir_name(a, dir), "registry.jpm")
+        }
+        if !regular_file(a, file) { fail("missing registry.jpm, run jpm sync") }
+    }
+    return read_catalog(a, read_source(a, file), true)
+}
+
+fn catalog(m: *Manager) -> *App {
+    let a = m.mem
+    let custom = linux_env(m.env, "JPM_CATALOG=")
+    if custom != null {
+        let here = project_directory(a, ".")
+        if here == null { fail("cannot resolve current directory") }
+        let path = file_at(a, here, custom)
+        if !regular_file(a, path) { fail(join(a, "cannot open catalog ", path)) }
+        return read_catalog(a, read_source(a, path), false)
+    }
+    return official_catalog(m)
+}
+
+fn registry_item(m: *Manager, value: *u8) -> *App {
+    let scope = "jihoop-lang/"
+    let scoped = starts_with(value, scope)
+    let name = if scoped { value + length(scope) } else { value }
+    if !package_name(name) {
+        if scoped { fail("expected jihoop-lang/NAME") }
+        return null
+    }
+    if !scoped { return find_app(catalog(m), name) }
+    let known = find_app(official_catalog(m), name)
+    if known != null { return known }
+    // Explicit organization names work for new repositories before they
+    // appear in the index. Never treat an arbitrary owner as the registry.
+    let p = alloc(m.mem, size_of(App)) as *App
+    p.name = name
+    p.dep.git = true
+    p.dep.location = org_url(m.mem, name)
+    p.dep.selector = ""
+    p.dep.reference = ""
+    return p
+}
+
+fn sync_registry(m: *Manager) -> *u8 {
+    if linux_env(m.env, "JPM_CATALOG=") != null { fail("unset JPM_CATALOG to sync jihoop-lang") }
+    let a = m.mem
+    let lock = lock_store(m)
+    var index = zeroed(App)
+    index.dep.git = true
+    index.dep.location = org_url(a, "jpm")
+    index.dep.selector = "branch"
+    index.dep.reference = "main"
+    let src = file_at(a, checkout(m, &index), "registry.jpm")
+    if !regular_file(a, src) { fail("registry.jpm missing from jihoop-lang/jpm") }
+    let s = read_source(a, src)
+    read_catalog(a, s, true)
+    let dest = registry_path(m)
+    let tmp = output_name(a, dest)
+    if !new_file(tmp, s.data, s.len) { fail("cannot stage registry") }
+    if os_rename(tmp, dest) != 0 {
+        os_unlink(tmp)
+        fail("cannot publish registry")
+    }
+    os_close(lock)
+    return substring(a, index.commit, 8)
+}

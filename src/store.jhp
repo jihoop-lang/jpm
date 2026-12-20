@@ -41,28 +41,14 @@ fn applications(m: *Manager, all: bool) -> *App {
     let a = m.mem
     var list: *App = null
     if file_kind(a, m.apps) != 0 {
-        if file_kind(a, m.apps) != DIRECTORY { fail("invalid apps directory") }
-        let fd = os_open(m.apps)
-        if fd < 0 { fail("cannot open apps directory") }
-        let data = alloc(a, 8192)
-        while true {
-            let n = syscall(LINUX_NR_GETDENTS64, fd, data, 8192)
-            if n == -4 { continue }
-            if n < 0 { fail("cannot read apps directory") }
-            if n == 0 { break }
-            var i = 0
-            while i < n {
-                let row = data + i
-                let bytes = row[16] as i64 + 256 * (row[17] as i64)
-                if bytes < 20 || i + bytes > n { fail("invalid directory entry") }
-                i += bytes
-                let name = row + 19
-                if !package_name(name) { continue }
-                let p = installed(m, name)
+        var entry = directory_names(a, m.apps)
+        while entry != null {
+            if package_name(entry.name) {
+                let p = installed(m, entry.name)
                 if p != null { add_app(&list, p) }
             }
+            entry = entry.next
         }
-        os_close(fd)
     }
     if all {
         var item = catalog(m)
@@ -92,6 +78,12 @@ fn owned(m: *Manager, name: *u8) -> bool {
 }
 
 fn clear_stage(a: *Arena, stage: *u8) -> bool {
+    let payload = file_at(a, stage, "payload")
+    if file_kind(a, payload) == DIRECTORY && (bundled_program(a, stage) || !regular_file(a, file_at(a, stage, "receipt"))) {
+        if !remove_payload(a, payload, 0) { return false }
+    }
+    os_unlink(file_at(a, stage, "source"))
+    os_unlink(file_at(a, stage, "registry.jpm"))
     os_unlink(file_at(a, stage, "program"))
     os_unlink(file_at(a, stage, "receipt"))
     if syscall(LINUX_NR_UNLINKAT, -100, stage, 0x200) != 0 {
@@ -109,16 +101,15 @@ fn publish(m: *Manager, p: *App, stage: *u8, updating: bool) -> bool {
     let saved = receipt(a, p)
     if !new_file(file_at(a, stage, "receipt"), saved.data, saved.len) { return false }
     let renameat2 = if HOST_TARGET == X86_64 { 316 } else { 276 }
-    let symlinkat = if HOST_TARGET == X86_64 { 266 } else { 36 }
     if updating {
         // RENAME_EXCHANGE leaves the previous installation in stage.
-        if !owned(m, p.name) || !regular_file(a, target) { return false }
+        if !p.library && (!owned(m, p.name) || !valid_program(a, dir)) { return false }
         if syscall(renameat2, -100, stage, -100, dir, 2) != 0 { return false }
         clear_stage(a, stage);
     } else {
         // RENAME_NOREPLACE and symlinkat both fail if a destination exists.
         if syscall(renameat2, -100, stage, -100, dir, 1) != 0 { return false }
-        if syscall(symlinkat, target, -100, link) != 0 {
+        if !p.library && !symlink(target, link) {
             clear_stage(a, dir)
             return false
         }
@@ -129,10 +120,11 @@ fn publish(m: *Manager, p: *App, stage: *u8, updating: bool) -> bool {
 fn remove_app(m: *Manager, name: *u8) {
     let lock = lock_store(m)
     let a = m.mem
-    if installed(m, name) == null { fail(join(a, "not installed: ", name)) }
+    let p = installed(m, name)
+    if p == null { fail(join(a, "not installed: ", name)) }
     let link = file_at(a, m.bin, name)
     let dir = app_dir(m, name)
-    if file_kind(a, link) != 0 {
+    if !p.library && file_kind(a, link) != 0 {
         if !owned(m, name) { fail(join(a, "refusing to remove an unrelated command: ", link)) }
         if syscall(LINUX_NR_UNLINKAT, -100, link, 0) != 0 { fail("cannot unlink command") }
     }
@@ -142,9 +134,11 @@ fn remove_app(m: *Manager, name: *u8) {
 
 fn run_app(m: *Manager, name: *u8, n: i64, rest: **u8) {
     let a = m.mem
-    if installed(m, name) == null || !owned(m, name) { fail(join(a, "not installed: ", name)) }
+    let p = installed(m, name)
+    if p != null && p.library { fail(join(a, "this is a library, use jpm path ", name)) }
+    if p == null || !owned(m, name) { fail(join(a, "not installed: ", name)) }
     let program = file_at(a, app_dir(m, name), "program")
-    if !regular_file(a, program) { fail("installed executable is missing") }
+    if !valid_program(a, app_dir(m, name)) { fail("installed executable is missing") }
     let args = alloc(a, (n + 2) * size_of(*u8)) as **u8
     args[0] = file_at(a, m.bin, name)
     var i = 0

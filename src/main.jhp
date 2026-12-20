@@ -8,7 +8,9 @@ import tui as ui
 // Use the same manifest grammar, path rules and Git transport as jihoop.
 include "@jihoop/compiler/driver.jhp"
 include "catalog.jhp"
+include "registry.jhp"
 include "store.jhp"
+include "resources.jhp"
 include "build.jhp"
 include "tui.jhp"
 
@@ -16,15 +18,17 @@ fn usage(fd: i64) -> i64 {
     put(fd, `jpm · Applications for jihoop and Jihoop Script
 
   jpm [tui]                        Browse programs in a terminal
-  jpm search [TEXT]                Search the catalog and installed programs
-  jpm list                         Show installed programs
+  jpm sync                         Refresh the jihoop-lang registry
+  jpm search [TEXT]                Search the registry and installed packages
+  jpm list                         Show installed programs and libraries
+  jpm path NAME                    Print the package source directory
   jpm info NAME                    Show version, source and command
-  jpm install SOURCE [OPTIONS]     Build and install a program
+  jpm install SOURCE [OPTIONS]     Install a program or library
   jpm update NAME [--offline]      Rebuild from the recorded source
-  jpm remove NAME                  Uninstall a managed command
+  jpm remove NAME                  Remove a managed package
   jpm run NAME [-- ARG ...]        Run without changing PATH
 
-SOURCE is a catalog name, project, .jhp, .jhps, https:// or file:/// Git URL.
+SOURCE is a name, jihoop-lang/REPO, project, .jhp, .jhps or HTTPS/file:/// Git URL.
 Options: --name NAME, --entry FILE, --branch BRANCH | --tag TAG | --rev SHA, --offline
 JPM_PREFIX defaults to ~/.local. JPM_CATALOG selects a local catalog.
 `)
@@ -41,7 +45,7 @@ fn info(m: *Manager, p: *App) {
     let a = m.mem
     println(p.name)
     if p.about != null || (m.ko && p.ko != null) { println(describe(m, p)) }
-    println(join(a, "Compiler   ", app_kind(p)))
+    println(join(a, if p.library { "Type       " } else { "Compiler   " }, app_kind(p)))
     println(join(a, "Source     ", p.dep.location))
     if p.dep.git && p.dep.selector[0] != 0 {
         println(join(a, "Tracking   ", join(a, p.dep.selector, join(a, " ", p.dep.reference))))
@@ -51,7 +55,8 @@ fn info(m: *Manager, p: *App) {
         println(join(a, "Entry      ", p.built))
         println(join(a, "Version    ", app_version(a, p)))
         if p.commit != null { println(join(a, "Commit     ", p.commit)) }
-        println(join(a, "Command    ", file_at(a, m.bin, p.name)))
+        if p.library { println(join(a, "Library    ", app_source_path(m, p))) }
+        else { println(join(a, "Command    ", file_at(a, m.bin, p.name))) }
     } else { println("Not installed") }
 }
 
@@ -67,7 +72,7 @@ fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
         let value = args[i]
         i += 1
         if equal(opt, "--name") && package_name(value) { p.name = value }
-        else if equal(opt, "--entry") && package_file(value) { p.entry = value }
+        else if equal(opt, "--entry") && !p.library && package_file(value) { p.entry = value }
         else if p.dep.git && ((equal(opt, "--rev") && valid_commit(value)) ||
             ((equal(opt, "--tag") || equal(opt, "--branch")) && valid_ref(value))) {
             p.dep.selector = opt + 2
@@ -84,6 +89,10 @@ fn command(argc: i64, argv: **u8) -> i64 {
     if equal(cmd, "--help") || equal(cmd, "-h") { return usage(1) }
     let m = manager(arena(), argv + argc + 1)
     if equal(cmd, "tui") && argc <= 2 { return browse(m) }
+    if equal(cmd, "sync") && argc == 2 {
+        println(join(m.mem, "Synced jihoop-lang at ", sync_registry(m)))
+        return 0
+    }
     if equal(cmd, "install") { return install_args(m, argc - 2, argv + 2) }
     if (equal(cmd, "list") && argc == 2) || (equal(cmd, "search") && argc <= 3) {
         let q = if argc == 3 { argv[2] } else { "" }
@@ -99,10 +108,21 @@ fn command(argc: i64, argv: **u8) -> i64 {
         }
         return 0
     }
+    if equal(cmd, "path") && argc == 3 {
+        let p = installed(m, argv[2])
+        if p == null { fail("not installed") }
+        println(app_source_path(m, p))
+        return 0
+    }
     if equal(cmd, "info") && argc == 3 {
-        var p = installed(m, argv[2])
-        if p == null { p = find_app(catalog(m), argv[2]) }
-        if p == null { fail("unknown program") }
+        var p: *App = null
+        if package_name(argv[2]) { p = installed(m, argv[2]) }
+        if p == null { p = registry_item(m, argv[2]) }
+        if p == null { fail("unknown package") }
+        if starts_with(argv[2], "jihoop-lang/") {
+            let current = installed(m, p.name)
+            if current != null && equal(current.dep.location, p.dep.location) { p = current }
+        }
         info(m, p)
         return 0
     }

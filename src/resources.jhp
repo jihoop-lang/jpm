@@ -1,0 +1,145 @@
+// Folio and both compilers locate data relative to the real executable.
+// Build their bin/ and resource trees inside the same atomic installation.
+struct FileName {
+    name: *u8
+    next: *FileName
+}
+
+fn directory_names(a: *Arena, dir: *u8) -> *FileName {
+    if file_kind(a, dir) != DIRECTORY { fail(join(a, "expected directory ", dir)) }
+    let fd = os_open(dir)
+    if fd < 0 { fail(join(a, "cannot open directory ", dir)) }
+    let data = alloc(a, 8192)
+    var head: *FileName = null
+    while true {
+        let n = syscall(LINUX_NR_GETDENTS64, fd, data, 8192)
+        if n == -4 { continue }
+        if n < 0 { fail(join(a, "cannot list directory ", dir)) }
+        if n == 0 { break }
+        var i = 0
+        while i < n {
+            let row = data + i
+            let bytes = row[16] as i64 + 256 * (row[17] as i64)
+            if bytes < 20 || i + bytes > n { fail("invalid directory entry") }
+            i += bytes
+            let name = row + 19
+            if equal(name, ".") || equal(name, "..") { continue }
+            let entry = alloc(a, size_of(FileName)) as *FileName
+            entry.name = substring(a, name, length(name))
+            entry.next = head
+            head = entry
+        }
+    }
+    os_close(fd)
+    return head
+}
+
+fn copy_resource(a: *Arena, from: *u8, to: *u8, block: *u8, depth: i64) -> bool {
+    let kind = file_kind(a, from)
+    if kind == DIRECTORY {
+        if depth > 32 { return false }
+        if os_mkdir(to) != 0 && file_kind(a, to) != DIRECTORY { return false }
+        var item = directory_names(a, from)
+        while item != null {
+            if !copy_resource(a, file_at(a, from, item.name), file_at(a, to, item.name), block, depth + 1) {
+                return false
+            }
+            item = item.next
+        }
+        return true
+    }
+    if kind != REGULAR_FILE { return false }
+    let input = os_open(from)
+    if input < 0 { return false }
+    let output = os_create_private(to)
+    if output < 0 { os_close(input); return false }
+    var ok = true
+    while true {
+        let n = os_read(input, block, 65536)
+        if n == -4 { continue }
+        if n == 0 { break }
+        if n < 0 || !write_all(output, block, n) { ok = false; break }
+    }
+    os_close(input)
+    return os_close(output) == 0 && ok
+}
+
+// Only traverse jpm's generated payload. Never follow directory links.
+fn remove_payload(a: *Arena, dir: *u8, depth: i64) -> bool {
+    if depth > 36 { return false }
+    var item = directory_names(a, dir)
+    while item != null {
+        let path = file_at(a, dir, item.name)
+        if file_kind(a, path) == DIRECTORY {
+            if !remove_payload(a, path, depth + 1) { return false }
+        } else if syscall(LINUX_NR_UNLINKAT, -100, path, 0) != 0 { return false }
+        item = item.next
+    }
+    return syscall(LINUX_NR_UNLINKAT, -100, dir, 0x200) == 0
+}
+
+fn symlink(src: *u8, dst: *u8) -> bool {
+    let nr = if HOST_TARGET == X86_64 { 266 } else { 36 }
+    return syscall(nr, src, -100, dst) == 0
+}
+
+fn bundled_program(a: *Arena, dir: *u8) -> bool {
+    let link = linux_link(a, file_at(a, dir, "program"))
+    return link != null && equal(link, "payload/bin/program")
+}
+
+fn valid_program(a: *Arena, dir: *u8) -> bool {
+    if bundled_program(a, dir) {
+        return file_kind(a, file_at(a, dir, "payload")) == DIRECTORY &&
+            file_kind(a, file_at(a, dir, "payload/bin")) == DIRECTORY &&
+            regular_file(a, file_at(a, dir, "payload/bin/program"))
+    }
+    return regular_file(a, file_at(a, dir, "program"))
+}
+
+fn bundle(m: *Manager, p: *App, stage: *u8, path: *u8) -> bool {
+    let a = m.mem
+    let root = package_source(m, p)
+    let program = file_at(a, stage, "program")
+    let block = alloc(a, 65536)
+    if p.project != null && equal(p.built, "src/main.jhp") && equal(p.project, "jpm") {
+        let registry = file_at(a, root, "registry.jpm")
+        if regular_file(a, registry) {
+            return copy_resource(a, registry, file_at(a, stage, "registry.jpm"), block, 0)
+        }
+    }
+    let folio = p.project != null && equal(p.project, "folio") && equal(p.built, "src/main.jhp") &&
+        file_kind(a, file_at(a, root, "runtime/starter")) == DIRECTORY
+    let script = equal(p.built, "compiler/main.jhp") && equal(p.dep.location, org_url(a, "jihoop-script"))
+    let core = equal(p.built, "compiler/main.jhp") && equal(p.dep.location, org_url(a, "jihoop"))
+    if !folio && !script && !core { return true }
+    let dest = file_at(a, stage, "payload")
+    if os_mkdir(dest) != 0 || os_mkdir(file_at(a, dest, "bin")) != 0 { return false }
+    if os_rename(program, file_at(a, dest, "bin/program")) != 0 ||
+        !symlink("payload/bin/program", program) { return false }
+    if folio {
+        return copy_resource(a, file_at(a, root, "runtime"), file_at(a, dest, "runtime"), block, 0)
+    }
+    if !copy_resource(a, file_at(a, root, "docs"), file_at(a, dest, "docs"), block, 0) { return false }
+    let lib = file_at(a, dest, "lib")
+    if script {
+        // Script's standard library extends the core pinned in compiler/jihoop.lock.
+        let project = project_for(a, m.env, path, true, null)
+        if project.root == null { return false }
+        read_lock(project)
+        let pin = find_pin(project.previous, "jihoop")
+        if pin == null { return false }
+        let base = cached_package(project, pin.commit)
+        if base == null || !copy_resource(a, file_at(a, base, "lib"), lib, block, 0) { return false }
+        p.version = project.root.version
+    } else {
+        let version = read_text_file(a, file_at(a, root, "bootstrap/VERSION"))
+        if version != null {
+            let n = length(version)
+            if n > 0 && version[n - 1] == 10 { version[n - 1] = 0 }
+            if plain_text(version) { p.version = version }
+        }
+    }
+    if !copy_resource(a, file_at(a, root, "lib"), lib, block, 0) { return false }
+    return symlink(file_at(a, m.apps, "libmath/source"), file_at(a, lib, "libmath"))
+}

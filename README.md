@@ -2,21 +2,21 @@
 
 [한국어](README.ko.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
 
-Install programs written in either language as native Linux commands. Run
+Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native Linux commands. Run
 `jpm` for a keyboard-driven browser built with
 [jihoop-lang/tui](https://github.com/jihoop-lang/tui), or use the CLI.
-The catalog opens offline. Installation builds the selected source with
+The [registry](registry.jpm) opens offline. Installation builds the selected source with
 `jihoop build -O3` or `jihoop-script build -O3`.
 
 ## Start
 
 Use Linux x86-64 or AArch64 with procfs, Git, a UTF-8 terminal and
 [jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install).
-Install [Jihoop Script](https://jihoop-lang.github.io/jihoop-script/#install)
-to build `.jhps` programs. The first build downloads the two dependencies
-pinned in [jihoop.lock](jihoop.lock).
+The first build downloads the two dependencies pinned in [jihoop.lock](jihoop.lock).
 
 ```sh
+git clone https://github.com/jihoop-lang/jpm.git
+cd jpm
 ./dev
 out/jpm
 ```
@@ -26,7 +26,8 @@ out/jpm
 | ↑ ↓ or j k | Select a program |
 | Tab | Switch between all and installed programs |
 | / | Search names, descriptions and compilers. Enter keeps the filter and Esc clears it. |
-| a | Type or paste a local path or Git URL |
+| a | Type or paste a name, local path or Git URL |
+| s | Refresh the jihoop-lang registry |
 | Enter | Install or update the selection |
 | r | Remove the selected command |
 | y or n | Confirm or cancel a change |
@@ -34,13 +35,16 @@ out/jpm
 | l | Switch between English and Korean |
 | ? or q | Show shortcuts or quit |
 
-Try a local project or one of the five [catalog entries](src/catalog.jhp).
-To install jpm itself, use `out/jpm install .` from this checkout.
-Keep the checkout for future updates.
+## The jihoop-lang registry
+
+To install jpm itself from GitHub and keep it up to date with `jpm update jpm`,
+run the following from the checkout. To work on a local build instead, use
+`out/jpm install .` and keep this directory for updates.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-out/jpm install .
+out/jpm install jpm
+jpm sync
 jpm search
 jpm install folio
 jpm run folio -- --version
@@ -49,10 +53,35 @@ jpm update folio
 jpm remove folio
 ```
 
-For a Script example, run `jpm install jtop` and pipe text into
+`jpm sync` reads [registry.jpm](registry.jpm) from the main branch of
+`jihoop-lang/jpm`. Only HTTPS Git sources under `github.com/jihoop-lang/`
+are accepted. A failed sync leaves the previous list in place. The list
+ships with jpm, so sync is optional. If you copied just the binary, run
+`jpm sync` once. To install a new project before it is listed, specify the
+organization explicitly, as in `jpm install jihoop-lang/folio`.
+
+| Package | What you get |
+| --- | --- |
+| `jihoop`, `jihoop-script` | Compilers with their libraries and offline manuals |
+| `folio` | Static site generator with starter templates and assets |
+| `tui` | Interactive terminal gallery |
+| `jpm` | This package manager and its registry |
+| `libmath` | A source library of checked proofs |
+| `jlogs`, `jsales`, `jtop` | Script tools for HTTP logs, CSV sales reports and word counts |
+
+jpm preserves existing commands. If you already have a compiler, keep using
+it. To build Script programs with a new one, run `jpm install jihoop-script`.
+Then run `jpm install jtop` and pipe text into
 `printf 'one two one\n' | jpm run jtop`. Once built, the installed program
 runs without its compiler. `jpm run` works even when the install directory
 is absent from PATH.
+
+After `jpm install libmath`, compilers installed by jpm can resolve
+`@libmath/`. With an existing jihoop compiler, run
+`jihoop add libmath path "$(jpm path libmath)"` in a project. The path
+follows updates and is local to your machine. For a portable dependency,
+follow the [libmath instructions](https://github.com/jihoop-lang/libmath#use-the-package).
+`jpm path tui` also gives you the source directory for the tui library.
 
 ## Sources and updates
 
@@ -82,15 +111,15 @@ as on a normal build, and installed programs run with your privileges.
 ## Configuration
 
 - `JPM_PREFIX` defaults to `$HOME/.local`. Use an absolute directory.
-  Commands in `bin/` point into `share/jpm/apps/NAME/`. Each installation
-  holds a program and a source receipt. Changes are serialized. An update
-  exchanges the two files together only after the new build succeeds.
-  Removal leaves source trees and the Git cache in `share/jpm/sources/` intact.
-- `JIHOOP` and `JIHOOP_SCRIPT` select the compilers. Otherwise jpm looks
-  beside its executable and then on PATH. For development, `./dev` also
+  Commands in `bin/` point into `share/jpm/apps/NAME/`. An update exchanges
+  the installed directory and its receipt only after staging succeeds.
+  Treat Git checkouts under `share/jpm/sources/` as read-only. Installed
+  source libraries use them. Removing a package keeps its source tree.
+- `JIHOOP` and `JIHOOP_SCRIPT` select the compilers. Otherwise jpm checks
+  its managed compilers, beside its executable, then PATH. For development, `./dev` also
   recognizes sibling checkouts of both compilers.
 - `JPM_LANG=ko` or `JPM_LANG=en` sets the initial TUI language.
-- `JPM_CATALOG` selects a local file in place of the built-in catalog.
+- `JPM_CATALOG` selects a local file in place of the default registry.
   Relative paths start beside the catalog. Use one declaration per command.
   Optional fields follow the order shown here.
 
@@ -98,6 +127,7 @@ as on a normal build, and installed programs run with your privileges.
 app "hello" path "./hello.jhp" about "Say hello" ko "인사하기"
 app "report" path "./tools" entry "sales.jhps" about "Summarize sales"
 app "palette" git "https://github.com/jihoop-lang/tui.git" branch "main"
+library "helpers" path "./helpers" entry "mod.jhp"
 ```
 
 Run `./dev test` with Python 3 for CLI, local Git and pseudo-terminal tests.

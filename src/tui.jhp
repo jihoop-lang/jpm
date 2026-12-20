@@ -26,6 +26,7 @@ struct View {
 }
 
 fn action_text(v: *View) -> *u8 {
+    if equal(v.action, "sync") { return tr(v.m, "Sync", "목록 갱신") }
     if equal(v.action, "remove") { return tr(v.m, "Remove", "삭제") }
     if equal(v.action, "update") { return tr(v.m, "Update", "업데이트") }
     return tr(v.m, "Install", "설치")
@@ -83,6 +84,7 @@ fn draw_help(f: *ui.Frame, m: *Manager) {
     left(f, col, y + 7, n, tr(m, "x            Exit and run", "x            종료하고 실행"), c)
     left(f, col, y + 8, n, tr(m, "r            Remove", "r            삭제"), c)
     left(f, col, y + 9, n, tr(m, "l            한국어", "l            English"), c)
+    left(f, col, y + 10, n, tr(m, "s            Sync registry", "s            목록 갱신"), c)
     left(f, col, y + 11, n, tr(m, "Esc  Back       q  Quit", "Esc  돌아가기    q  종료"), ink(FAINT, PANEL))
 }
 
@@ -107,13 +109,14 @@ fn begin_job(v: *View, term: *ui.Session) {
         os_close(empty)
         os_close(output)
         var name = v.subject
-        if equal(v.action, "remove") { remove_app(v.m, name) }
+        if equal(v.action, "sync") { name = sync_registry(v.m) }
+        else if equal(v.action, "remove") { remove_app(v.m, name) }
         else if equal(v.action, "update") { install_app(v.m, null, name); }
         else {
             let p = if v.subject == v.input { source_app(v.m, v.input) } else { v.rows[v.index] }
             name = install_app(v.m, p, null)
         }
-        // The final line on success contains only the actual command name.
+        // The last line identifies the changed package or registry revision.
         put(1, "\n")
         println(name)
         exit(0)
@@ -217,6 +220,11 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
     }
     v.notice = null
     if c == 'l' as i64 { v.m.ko = !v.m.ko }
+    else if c == 's' as i64 {
+        v.action = "sync"
+        v.subject = "jihoop-lang"
+        v.mode = CONFIRM
+    }
     else if c == '?' as i64 { v.mode = HELP }
     else if c == '/' as i64 { v.mode = SEARCH }
     else if c == 'a' as i64 { v.mode = ADD; v.input[0] = 0 }
@@ -230,7 +238,7 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
         else if c == ui.END || c == 'G' as i64 { v.index = v.size - 1 }
         else if c == ui.PAGE_UP { v.index -= v.page }
         else if c == ui.PAGE_DOWN { v.index += v.page }
-        else if c == 'x' as i64 && p.built != null { v.launch = p.name; return false }
+        else if c == 'x' as i64 && p.built != null && !p.library { v.launch = p.name; return false }
         else if c == ui.ENTER || (c == 'r' as i64 && p.built != null) ||
             (c == 'i' as i64 && p.built == null) || (c == 'u' as i64 && p.built != null) {
             v.subject = p.name

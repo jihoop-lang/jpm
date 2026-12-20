@@ -1,0 +1,21 @@
+// The jihoop-lang registry. Each package is built from the named repository.
+app "folio" git "https://github.com/jihoop-lang/folio.git" branch "main"
+    about "Build static sites from Markdown." ko "마크다운으로 정적 웹사이트를 만듭니다."
+app "jihoop" git "https://github.com/jihoop-lang/jihoop.git" branch "main" entry "compiler/main.jhp"
+    about "Compile jihoop programs and check proofs." ko "jihoop 프로그램을 컴파일하고 증명을 검사합니다."
+app "jihoop-script" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "compiler/main.jhp"
+    about "Run and compile Jihoop Script or start a REPL." ko "Jihoop Script를 실행하고 컴파일하거나 REPL을 엽니다."
+app "jpm" git "https://github.com/jihoop-lang/jpm.git" branch "main"
+    about "Browse, install and update packages from the terminal." ko "터미널에서 패키지를 찾아 설치하고 업데이트합니다."
+library "libmath" git "https://github.com/jihoop-lang/libmath.git" branch "main"
+    about "Use checked mathematics in jihoop projects." ko "jihoop 프로젝트에서 검증된 수학 라이브러리를 사용합니다."
+app "tui" git "https://github.com/jihoop-lang/tui.git" branch "main"
+    about "Explore the interactive terminal color gallery." ko "터미널에서 대화형 색상 팔레트를 둘러봅니다."
+
+// Standalone Script tools from jihoop-lang/jihoop-script.
+app "jlogs" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/logs.jhps"
+    about "Summarize HTTP latency and errors by route." ko "경로별 HTTP 응답 시간과 오류를 요약합니다."
+app "jsales" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/sales.jhps"
+    about "Rank product sales from CSV files." ko "CSV 파일에서 상품별 매출 순위를 계산합니다."
+app "jtop" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/top.jhps"
+    about "Count frequent words from standard input." ko "표준 입력에서 자주 나오는 단어를 셉니다."

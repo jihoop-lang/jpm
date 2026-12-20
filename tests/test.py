@@ -142,6 +142,123 @@ def git_packages():
     print("Branch updates, annotated tags, commits and offline Git cache passed")
 
 
+def registry():
+    # Serve a temporary jihoop-lang organization via Git's file transport.
+    # This still exercises jpm's real URL validation, fetching and checkout.
+    org = work / "org"
+    org.mkdir()
+    env = dict(config, PATH=f"{org}:{os.environ['PATH']}", JPM_PREFIX=str(work / "official"),
+               TEST_GIT=shutil.which("git"), TEST_ORG=str(org))
+    shim = org / "git"
+    shim.write_text('''#!/usr/bin/env python3
+import os
+import sys
+
+args = []
+for word in sys.argv[1:]:
+    if word.startswith('https://'):
+        assert word.startswith('https://github.com/jihoop-lang/')
+        word = os.environ['TEST_ORG'] + '/' + word.split('/')[-1]
+    args.append(word)
+os.execv(os.environ['TEST_GIT'], ['git', *args])
+''')
+    shim.chmod(0o700)
+
+    def publish(repo):
+        def git(*args):
+            return subprocess.check_output(
+                ["git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null", *args], text=True).strip()
+        if not (repo / ".git").exists():
+            git("init", "-q", "-b", "main")
+        git("add", ".")
+        git("commit", "-qm", "fixture")
+        return git("rev-parse", "HEAD")
+
+    def jpm(*args, code=0):
+        return check(*args, env=env, code=code)
+
+    official = {row.split("\t")[0] for row in jpm("search").splitlines()}
+    assert {"folio", "jihoop", "jihoop-script", "jpm", "libmath", "tui"} <= official
+    for name in official:
+        assert "https://github.com/jihoop-lang/" in jpm("info", name)
+    index = org / "jpm.git"
+    index.mkdir()
+    data = index / "registry.jpm"
+    data.write_text('app "demo" git "https://github.com/jihoop-lang/demo.git" branch "main"\n'
+                    'library "math" git "https://github.com/jihoop-lang/math.git"\n')
+    rev = publish(index)
+    assert rev[:8] in jpm("sync")
+    assert len(jpm("search").splitlines()) == 2
+    assert "demo" in check("search", env=dict(env, PATH=""))
+    app = org / "demo.git"
+    project(app)
+    publish(app)
+    jpm("install", "demo")
+    assert jpm("run", "demo") == "first\n"
+    assert "Command " in jpm("info", "jihoop-lang/demo")
+    extra = org / "other.git"
+    project(extra)
+    publish(extra)
+    jpm("install", "jihoop-lang/other")
+    assert jpm("run", "other") == "first\n"
+    jpm("install", "jihoop-lang/../other", code=1)
+    lib = org / "math.git"
+    lib.mkdir()
+    (lib / "jihoop.jihoop").write_text('package "math" { entry "mod.jhp" }')
+    entry = lib / "mod.jhp"
+    entry.write_text("pub fn answer() -> i64 { 42 }")
+    publish(lib)
+    bin_dir = Path(env["JPM_PREFIX"]) / "bin"
+    (bin_dir / "math").write_text("unrelated file")
+    jpm("install", "jihoop-lang/math")
+    path = Path(jpm("path", "math").strip())
+    assert (path / "mod.jhp").read_text() == entry.read_text()
+    assert "library" in jpm("run", "math", code=1)
+    entry.write_text("pub fn answer() -> i64 { 17 }")
+    publish(lib)
+    jpm("update", "math")
+    assert (path / "mod.jhp").read_text() == entry.read_text()
+    jpm("remove", "math")
+    assert not path.exists() and (bin_dir / "math").read_text() == "unrelated file"
+    for bad in ['app "unsafe" path "/tmp"', 'app "unsafe" git "https://github.com/elsewhere/bad.git"',
+                'app "x" git "https://github.com/jihoop-lang/../other.git"', ""]:
+        data.write_text(bad)
+        publish(index)
+        jpm("sync", code=1)
+        assert "demo" in jpm("search") and "math" in jpm("search")
+    shutil.rmtree(index)
+    jpm("sync", code=1)
+    assert "math" in jpm("search")
+    print("Offline registry sync, organization scope, library updates and failed refreshes passed")
+
+
+def resources():
+    repo = work / "folio"
+    assets = repo / "runtime" / "starter"
+    assets.mkdir(parents=True)
+    (repo / "jihoop.jihoop").write_text('package "folio" { entry "src/main.jhp" }')
+    (repo / "src").mkdir()
+    (repo / "src/main.jhp").write_text("fn main() -> i64 { 19 }")
+    template = assets / "index.html"
+    template.write_text("old")
+    check("install", repo)
+    payload = prefix / "share/jpm/apps/folio/payload"
+    saved = payload / "runtime/starter/index.html"
+    assert saved.read_text() == "old"
+    check("run", "folio", code=19)
+    template.write_text("new")
+    check("update", "folio", "--offline")
+    assert saved.read_text() == "new"
+    (payload / "link").symlink_to(repo)
+    check("remove", "folio")
+    assert not payload.exists() and template.read_text() == "new"
+    check("install", ROOT, "--offline")
+    assert "libmath" in check("run", "jpm", "--", "search")
+    check("remove", "jpm")
+    print("Bundled resources, self-installation and cleanup passed")
+
+
 def terminal():
     folder = work / "shelf"
     project(folder, "화면")
@@ -223,4 +340,6 @@ with tempfile.TemporaryDirectory(dir=ROOT / "out") as tmp:
     cli()
     script()
     git_packages()
+    registry()
+    resources()
     terminal()

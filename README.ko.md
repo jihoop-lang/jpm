@@ -2,7 +2,7 @@
 
 [English](README.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
 
-두 언어로 만든 프로그램을 리눅스 명령으로 설치합니다.
+[jihoop-lang](https://github.com/jihoop-lang)의 프로그램을 리눅스 명령으로 설치합니다.
 `jpm`을 실행하면 [tui](https://github.com/jihoop-lang/tui)로 만든
 프로그램 목록이 열립니다. 목록은 오프라인에서도 볼 수 있습니다.
 
@@ -10,11 +10,11 @@
 
 x86-64 또는 AArch64 리눅스, UTF-8 터미널, Git,
 [jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install)이 필요합니다.
-`.jhps` 프로그램을 설치하려면
-[Jihoop Script](https://jihoop-lang.github.io/jihoop-script/#install)도 준비하세요.
 첫 빌드에서 [잠금 파일](jihoop.lock)에 기록된 의존성 두 개를 받습니다.
 
 ```sh
+git clone https://github.com/jihoop-lang/jpm.git
+cd jpm
 ./dev
 JPM_LANG=ko out/jpm
 ```
@@ -24,7 +24,8 @@ JPM_LANG=ko out/jpm
 | ↑ ↓ 또는 j k | 프로그램 선택 |
 | Tab | 전체 목록과 설치 목록 전환 |
 | / | 이름, 설명, 컴파일러 검색. Enter로 적용하고 Esc로 지웁니다. |
-| a | 로컬 경로나 Git URL 입력 또는 붙여넣기 |
+| a | 이름, 로컬 경로나 Git URL 입력 또는 붙여넣기 |
+| s | jihoop-lang 레지스트리 갱신 |
 | Enter | 선택한 프로그램 설치 또는 업데이트 |
 | r | 삭제 |
 | y, n | 작업 확인, 취소 |
@@ -32,24 +33,59 @@ JPM_LANG=ko out/jpm
 | l | 한국어와 영어 전환 |
 | ?, q | 도움말, 종료 |
 
-이 저장소에서 jpm 자체도 설치할 수 있습니다. 나중에 업데이트하려면
-저장소를 그대로 두세요.
+## jihoop-lang 레지스트리
+
+아래 명령으로 GitHub에서 jpm을 설치하면 나중에 `jpm update jpm`으로
+업데이트할 수 있습니다. 로컬 소스를 쓰려면 `out/jpm install .`로 설치하고
+이 디렉터리를 보관하세요.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-out/jpm install .
+out/jpm install jpm
+jpm sync
 jpm search
+jpm install folio
+jpm run folio -- --version
+jpm list
+jpm info folio
+jpm update folio
+jpm remove folio
+```
+
+`jpm sync`는 `jihoop-lang/jpm`의 main 브랜치에서 [registry.jpm](registry.jpm)을
+받습니다. 기본 레지스트리에는 `https://github.com/jihoop-lang/` 아래의
+Git 저장소만 등록할 수 있습니다. 갱신에 실패하면 마지막 목록을 유지합니다.
+설치할 때 목록도 포함되므로 실행 파일만 따로 복사한 경우에만 처음에
+`jpm sync`가 필요합니다. 새 프로젝트는 목록에 오르기 전에도
+`jpm install jihoop-lang/folio`처럼 조직 이름을 붙이면 설치할 수 있습니다.
+
+| 패키지 | 설치 내용 |
+| --- | --- |
+| `jihoop`, `jihoop-script` | 컴파일러와 표준 라이브러리, 오프라인 설명서 |
+| `folio` | 기본 템플릿과 정적 파일을 포함한 사이트 생성기 |
+| `tui` | 대화형 터미널 갤러리 |
+| `jpm` | 패키지 매니저와 레지스트리 |
+| `libmath` | 검증된 수학 라이브러리 소스 |
+| `jlogs`, `jsales`, `jtop` | HTTP 로그 분석, CSV 매출 집계, 단어 빈도 계산 도구 |
+
+같은 이름의 명령이 이미 있으면 덮어쓰지 않습니다. Script 컴파일러가
+없다면 `jpm install jihoop-script`로 설치하세요.
+
+```sh
 jpm install jtop
 printf '사과 배 사과\n' | jpm run jtop
-jpm list
-jpm info jtop
-jpm update jtop
-jpm remove jtop
 ```
 
 `jtop`은 입력을 읽고 `사과 2`와 `배 1`을 출력합니다.
 설치할 때 컴파일하므로 실행할 때 컴파일러가 필요하지 않습니다.
 `jpm run 이름 -- 인자`는 설치 경로가 PATH에 없어도 동작합니다.
+
+`jpm install libmath`를 실행하면 jpm으로 설치한 컴파일러에서
+`@libmath/`를 사용할 수 있습니다. 기존 컴파일러를 쓰는 프로젝트에서는
+`jihoop add libmath path "$(jpm path libmath)"`로 연결하세요. 이 경로는
+업데이트를 따라가는 로컬 경로입니다. 여러 컴퓨터에서 같은 버전을
+쓰려면 [libmath 안내](https://github.com/jihoop-lang/libmath#use-the-package)를
+참고하세요. tui 라이브러리의 소스 경로는 `jpm path tui`로 확인합니다.
 
 ## 내 프로그램 설치하기
 
@@ -84,8 +120,9 @@ HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다
   `$HOME/.local`입니다. `bin/`에 만드는 링크는 `share/jpm/apps/이름/`의
   실행 파일을 가리킵니다. 새 빌드가 성공하면 실행 파일과 설치 기록을
   한 번에 교체합니다. 삭제해도 원본과 `share/jpm/sources/`의 Git 캐시는 남습니다.
+  소스 라이브러리가 이 캐시를 사용하므로 내용을 그대로 유지하세요.
 - `JIHOOP`, `JIHOOP_SCRIPT`로 컴파일러를 지정할 수 있습니다. 기본적으로
-  jpm 실행 파일 옆과 PATH에서 찾습니다. `./dev`는 같은 상위 폴더에 있는
+  jpm이 관리하는 컴파일러, jpm 실행 파일 옆, PATH 순으로 찾습니다. `./dev`는 같은 상위 폴더에 있는
   두 컴파일러의 빌드도 인식합니다.
 - `JPM_LANG=ko` 또는 `JPM_LANG=en`으로 첫 화면의 언어를 선택합니다.
 - `JPM_CATALOG`에 로컬 파일을 지정하면 기본 목록을 대체합니다.
@@ -95,6 +132,7 @@ HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다
 app "hello" path "./hello.jhp" about "Say hello" ko "인사하기"
 app "report" path "./tools" entry "sales.jhps" about "매출 집계"
 app "palette" git "https://github.com/jihoop-lang/tui.git" branch "main"
+library "helpers" path "./helpers" entry "mod.jhp"
 ```
 
 Python 3으로 `./dev test`를 실행하면 임시 설치 경로에서 명령줄,

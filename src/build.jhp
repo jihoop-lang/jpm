@@ -48,8 +48,8 @@ fn source_app(m: *Manager, value: *u8) -> *App {
         p.dep.selector = ""
         p.dep.reference = ""
     } else {
-        if package_name(value) {
-            let item = find_app(catalog(m), value)
+        if package_name(value) || starts_with(value, "jihoop-lang/") {
+            let item = registry_item(m, value)
             if item != null { return item }
             if file_kind(a, value) == 0 { fail(join(a, "unknown package: ", value)) }
         }
@@ -66,6 +66,18 @@ fn basename(path: *u8) -> *u8 {
     return path + i
 }
 
+fn package_source(m: *Manager, p: *App) -> *u8 {
+    let a = m.mem
+    if p.dep.git { return file_at(a, file_at(a, m.home, "sources"), p.commit) }
+    if file_kind(a, p.dep.location) == DIRECTORY { return p.dep.location }
+    return dir_name(a, p.dep.location)
+}
+
+fn app_source_path(m: *Manager, p: *App) -> *u8 {
+    if p.library { return file_at(m.mem, app_dir(m, p.name), "source") }
+    return package_source(m, p)
+}
+
 fn resolve_app(m: *Manager, p: *App) -> *u8 {
     let a = m.mem
     var path = p.dep.location
@@ -79,10 +91,12 @@ fn resolve_app(m: *Manager, p: *App) -> *u8 {
         if src == null && p.entry == null { fail("expected jihoop.jihoop or --entry FILE") }
         let pkg = parse_manifest(a, root, src)
         if p.name == null && p.entry == null { p.name = pkg.name }
+        p.project = pkg.name
         p.version = pkg.version
         p.built = if p.entry == null { pkg.entry } else { p.entry }
         path = file_at(a, root, p.built)
     } else {
+        if p.library { fail("a library needs a directory") }
         if p.entry != null { fail("--entry needs a project directory or Git URL") }
         p.built = basename(path)
         let parent = project_directory(a, dir_name(a, path))
@@ -91,6 +105,7 @@ fn resolve_app(m: *Manager, p: *App) -> *u8 {
         p.dep.location = path
     }
     if !plain_text(p.dep.location) { fail("invalid source path") }
+    if p.library && !ends_with(path, ".jhp") { fail("expected a .jhp library entry") }
     let script = ends_with(path, ".jhps")
     if !script && !ends_with(path, ".jhp") { fail("expected a .jhp or .jhps source") }
     if !regular_file(a, path) { fail(join(a, "source not found: ", path)) }
@@ -119,6 +134,9 @@ fn build_app(m: *Manager, p: *App, path: *u8, output: *u8) -> bool {
             search = if search == null { dir } else { join(a, dir, join(a, ":", search)) }
         }
     }
+    if override == null && owned(m, tool) && installed(m, tool) != null {
+        search = if search == null { m.bin } else { join(a, m.bin, join(a, ":", search)) }
+    }
     let args = alloc(a, 8 * size_of(*u8)) as **u8
     args[0] = exe
     args[1] = "build"
@@ -139,18 +157,24 @@ fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
     if updating {
         item = installed(m, update)
         if item == null { fail(join(a, "not installed: ", update)) }
-        if !owned(m, update) { fail("refusing to update a missing or unrelated command") }
+        if !item.library && !owned(m, update) { fail("refusing to update a missing or unrelated command") }
     }
     let path = resolve_app(m, item)
     let name = item.name
     if !updating {
         if installed(m, name) != null { fail(join(a, "already installed, use jpm update ", name)) }
-        if file_kind(a, file_at(a, m.bin, name)) != 0 { fail(join(a, "command already exists: ", name)) }
+        if !item.library && file_kind(a, file_at(a, m.bin, name)) != 0 { fail(join(a, "command already exists: ", name)) }
     }
     let stage = output_name(a, file_at(a, m.home, "install"))
     if os_mkdir(stage) != 0 { fail("cannot create build directory") }
     let out = file_at(a, stage, "program")
-    if !build_app(m, item, path, out) || file_kind(a, out) != REGULAR_FILE {
+    if item.library {
+        if !symlink(package_source(m, item), file_at(a, stage, "source")) {
+            clear_stage(a, stage)
+            fail("cannot stage library")
+        }
+    } else if !build_app(m, item, path, out) || file_kind(a, out) != REGULAR_FILE ||
+        !bundle(m, item, stage, path) {
         clear_stage(a, stage)
         fail(join(a, "build failed for ", name))
     }
