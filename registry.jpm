@@ -5,6 +5,8 @@ app "jihoop" git "https://github.com/jihoop-lang/jihoop.git" branch "main" entry
     about "Compile jihoop programs and check proofs." ko "jihoop 프로그램을 컴파일하고 증명을 검사합니다."
 app "jihoop-script" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "compiler/main.jhp"
     about "Run and compile Jihoop Script or start a REPL." ko "Jihoop Script를 실행하고 컴파일하거나 REPL을 엽니다."
+app "jsh" git "https://github.com/jihoop-lang/jsh.git" branch "main"
+    about "Preview pipelines and run commands in the Jihoop shell." ko "Jihoop 셸에서 파이프라인을 미리 보고 명령을 실행합니다."
 app "jpm" git "https://github.com/jihoop-lang/jpm.git" branch "main"
     about "Browse, install and update packages from the terminal." ko "터미널에서 패키지를 찾아 설치하고 업데이트합니다."
 library "libmath" git "https://github.com/jihoop-lang/libmath.git" branch "main"

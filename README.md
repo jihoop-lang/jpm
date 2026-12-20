@@ -64,6 +64,7 @@ organization explicitly, as in `jpm install jihoop-lang/folio`.
 | --- | --- |
 | `jihoop`, `jihoop-script` | Compilers with their libraries and offline manuals |
 | `folio` | Static site generator with starter templates and assets |
+| `jsh` | [Jihoop Shell](https://github.com/jihoop-lang/jsh) with pipeline previews |
 | `tui` | Interactive terminal gallery |
 | `jpm` | This package manager and its registry |
 | `libmath` | A source library of checked proofs |
