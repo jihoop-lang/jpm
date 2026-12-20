@@ -1,0 +1,215 @@
+// All geometry is in terminal cells, including input and wrapped paths.
+const PAPER: i64 = 0x10151e
+const PANEL: i64 = 0x171f2c
+const ACTIVE: i64 = 0x273953
+const INK: i64 = 0xe6edf7
+const FAINT: i64 = 0x9bacc4
+const MINT: i64 = 0x6de1ba
+const IRIS: i64 = 0xc0a8ff
+const GOLD: i64 = 0xf6c177
+const CORAL: i64 = 0xff9093
+
+fn tr(m: *Manager, en: *u8, ko: *u8) -> *u8 { if m.ko { ko } else { en } }
+
+fn ink(fg: i64, bg: i64) -> i64 { ui.style(fg, bg, 0) }
+fn bold(fg: i64, bg: i64) -> i64 { ui.style(fg, bg, ui.BOLD) }
+
+fn left(f: *ui.Frame, x: i64, y: i64, w: i64, s: *u8, color: i64) {
+    ui.label(f, x, y, w, s, ui.ALIGN_LEFT, color)
+}
+
+fn right(f: *ui.Frame, x: i64, y: i64, w: i64, s: *u8, color: i64) {
+    ui.label(f, x, y, w, s, ui.ALIGN_RIGHT, color)
+}
+
+fn wrap(f: *ui.Frame, x: i64, y: i64, w: i64, rows: i64, s: *u8, color: i64) {
+    let n = length(s)
+    var i = 0
+    var row = 0
+    while i < n && row < rows {
+        if row + 1 == rows { left(f, x, y + row, w, s + i, color); break }
+        let start = i
+        var cells = 0
+        var cut = 0
+        while i < n {
+            let g = ui.glyph(s + i, n - i)
+            if cells + g.cells > w { break }
+            cells += g.cells
+            if s[i] == ' ' { cut = i }
+            i += g.bytes
+        }
+        if i < n && cut > start + w / 3 { i = cut }
+        ui.write(f, x, y + row, w, s + start, i - start, color)
+        while s[i] == ' ' { i += 1 }
+        row += 1
+    }
+}
+
+fn draw_input(f: *ui.Frame, y: i64, prompt: *u8, value: *u8) {
+    ui.fill(f, 0, y, f.cols, 1, ink(INK, ACTIVE))
+    let x = ui.text(f, 2, y, prompt, bold(MINT, ACTIVE)) + 3
+    let n = length(value)
+    var start = 0
+    var width = ui.width(value, n)
+    while start < n && width > f.cols - x - 2 {
+        let g = ui.glyph(value + start, n - start)
+        width -= g.cells
+        start += g.bytes
+    }
+    ui.text(f, x, y, value + start, ink(INK, ACTIVE))
+    ui.cursor(f, x + width, y)
+}
+
+fn draw_tabs(f: *ui.Frame, v: *View) {
+    let m = v.m
+    let a = f.mem
+    let w = f.cols
+    ui.fill(f, 0, 0, w, 1, ink(INK, PANEL))
+    ui.fill(f, 1, 0, 7, 1, bold(PAPER, MINT))
+    ui.text(f, 2, 0, "◆ jpm", bold(PAPER, MINT))
+    left(f, 10, 0, w - 18, tr(m, "Program manager", "프로그램 관리"), bold(INK, PANEL))
+    right(f, w - 8, 0, 6, tr(m, "l  EN", "l  KO"), ink(FAINT, PANEL))
+    if v.mode == SEARCH { draw_input(f, 2, "/ ", v.query); return }
+    if v.mode == ADD { draw_input(f, 2, tr(m, "Source", "경로"), v.input); return }
+    let all = join(a, tr(m, "All ", "전체 "), ui.decimal(a, v.total))
+    let installed_tab = join(a, tr(m, "Installed ", "설치됨 "), ui.decimal(a, v.count))
+    let x = ui.text(f, 2, 2, all, if v.only { ink(FAINT, PAPER) } else { bold(MINT, PAPER) }) + 5
+    let end = x + ui.text(f, x, 2, installed_tab, if v.only { bold(MINT, PAPER) } else { ink(FAINT, PAPER) })
+    let q = if v.query[0] == 0 { tr(m, "/ Search", "/ 검색") } else { join(a, "/ ", v.query) }
+    right(f, end + 2, 2, w - end - 4, q, ink(if v.query[0] == 0 { FAINT } else { GOLD }, PAPER))
+}
+
+fn draw_list(f: *ui.Frame, v: *View, w: i64, h: i64) {
+    let m = v.m
+    let a = f.mem
+    left(f, 2, 4, w - 12, tr(m, "PROGRAMS", "프로그램"), bold(FAINT, PAPER))
+    let pos = if v.size == 0 { 0 } else { v.index + 1 }
+    right(f, w - 13, 4, 11, join(a, ui.decimal(a, pos), join(a, " / ", ui.decimal(a, v.size))), ink(FAINT, PAPER))
+    if v.size == 0 {
+        left(f, 2, 5, w - 4, tr(m, "No programs found", "프로그램이 없습니다"), ink(INK, PAPER))
+        return
+    }
+    var i = 0
+    while i < h && v.top + i < v.size {
+        let p = v.rows[v.top + i]
+        let active = v.top + i == v.index
+        let bg = if active { ACTIVE } else { PAPER }
+        let y = 5 + i
+        let script = equal(app_kind(p), "jihoop-script")
+        ui.fill(f, 1, y, w - 2, 1, ink(INK, bg))
+        if active { ui.text(f, 1, y, "▌", bold(MINT, bg)) }
+        if p.built != null { ui.text(f, 3, y, "●", ink(MINT, bg)) }
+        else { ui.text(f, 3, y, "○", ink(FAINT, bg)) }
+        left(f, 5, y, w - 14, p.name, if active { bold(INK, bg) } else { ink(INK, bg) })
+        right(f, w - 9, y, 7, if script { "Script" } else { "jihoop" }, ink(if script { IRIS } else { GOLD }, bg))
+        i += 1
+    }
+}
+
+fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
+    let a = f.mem
+    let m = v.m
+    let w = width - 4
+    let col = x + 2
+    ui.fill(f, x, y, width, h, ink(INK, PANEL))
+    if v.size == 0 {
+        left(f, col, y + 1, w, tr(m, "a  Add a path or Git URL", "a  경로나 Git URL 추가"), bold(MINT, PANEL))
+        if h > 3 { left(f, col, y + 2, w, tr(m, "Tab  Switch view", "Tab  목록 전환"), ink(FAINT, PANEL)) }
+        return
+    }
+    let p = v.rows[v.index]
+    let ready = p.built != null
+    let status = if ready { tr(m, "● Installed", "● 설치됨") } else { tr(m, "○ Available", "○ 설치 가능") }
+    let top = if h >= 6 { y + 1 } else { y }
+    left(f, col, top, w - 13, p.name, bold(INK, PANEL))
+    right(f, col, top, w, status, ink(if ready { MINT } else { FAINT }, PANEL))
+    let details = if ready { join(a, app_kind(p), join(a, "  ·  ", app_version(a, p))) } else { app_kind(p) }
+    if h >= 4 { left(f, col, top + 1, w, details, ink(IRIS, PANEL)) }
+    if h < 8 {
+        left(f, col, y + h - 1, w, describe(m, p), ink(FAINT, PANEL))
+        return
+    }
+    var summary = describe(m, p)
+    if summary == p.dep.location && ready && h >= 10 { summary = file_at(a, m.bin, p.name) }
+    wrap(f, col, top + 3, w, 2, summary, ink(INK, PANEL))
+    if h >= 10 {
+        let title = if p.dep.git { tr(m, "GIT SOURCE", "GIT 저장소") } else { tr(m, "LOCAL SOURCE", "로컬 경로") }
+        left(f, col, y + 7, w, title, bold(FAINT, PANEL))
+        wrap(f, col, y + 8, w, 2, p.dep.location, ink(INK, PANEL))
+    }
+    if h >= 12 {
+        var entry = if ready { p.built } else { p.entry }
+        if entry == null { entry = "jihoop.jihoop" }
+        if p.commit != null { entry = join(a, substring(a, p.commit, 8), join(a, "  ·  ", entry)) }
+        left(f, col, y + 10, w, entry, ink(FAINT, PANEL))
+    }
+    if h >= 14 {
+        let hint = if ready { "jpm run " } else { "jpm install " }
+        left(f, col, y + h - 2, w, join(a, "$ ", join(a, hint, p.name)), bold(MINT, PANEL))
+    }
+}
+
+fn draw_actions(f: *ui.Frame, v: *View) {
+    let m = v.m
+    let a = f.mem
+    let y = f.rows - 3
+    let w = f.cols - 4
+    var keys = tr(m, "↑↓ Move   Tab View   / Search   a Add   ? Help   q Quit", "↑↓ 이동   Tab 전환   / 검색   a 추가   ? 도움말   q 종료")
+    if w < 56 { keys = tr(m, "Tab View  / Find  a Add  ?  q", "Tab 전환  / 검색  a 추가  ?  q") }
+    var action = tr(m, "a  Add a program", "a  프로그램 추가")
+    var color = MINT
+    if v.size > 0 {
+        let p = v.rows[v.index]
+        action = if p.built == null { tr(m, "Enter  Install", "Enter  설치") }
+            else { tr(m, "Enter  Update    x  Run    r  Remove", "Enter  업데이트    x  실행    r  삭제") }
+    }
+    if v.mode == SEARCH || v.mode == ADD {
+        keys = tr(m, "Enter  Accept    Esc  Cancel    Ctrl+U  Clear", "Enter  확인    Esc  취소    Ctrl+U  지우기")
+        if v.mode == ADD { action = tr(m, "Project, .jhp, .jhps or Git URL", "프로젝트, .jhp, .jhps 또는 Git URL") }
+    } else if v.mode == CONFIRM {
+        color = if equal(v.action, "remove") { CORAL } else { GOLD }
+        action = join(a, action_text(v), join(a, "  ", v.subject))
+        keys = tr(m, "y  Confirm    n / Esc  Cancel", "y  확인    n / Esc  취소")
+    } else if v.mode == BUSY {
+        let spin = "◐◓◑◒"
+        action = join(a, substring(a, spin + (ui.millis() / 100 % 4) * 3, 3), join(a, "  ", join(a, action_text(v), "…")))
+        keys = tr(m, "Esc  Cancel", "Esc  중단")
+        color = GOLD
+    } else if v.notice != null {
+        action = v.notice
+        if v.failed { color = CORAL }
+        else {
+            var label = tr(m, "Installed ", "설치 완료  ")
+            if equal(v.action, "remove") { label = tr(m, "Removed ", "삭제 완료  ") }
+            if equal(v.action, "update") { label = tr(m, "Updated ", "업데이트 완료  ") }
+            action = join(a, label, v.notice)
+        }
+    }
+    ui.fill(f, 0, y, f.cols, 1, ink(INK, PANEL))
+    left(f, 2, y, w, action, bold(color, PANEL))
+    left(f, 2, y + 2, w, keys, ink(FAINT, PAPER))
+}
+
+fn paint(v: *View, term: *ui.Session, display: *ui.Screen) -> bool {
+    let f = ui.begin(display, term.rows, term.cols)
+    if f == null { return false }
+    ui.fill(f, 0, 0, f.cols, f.rows, ink(INK, PAPER))
+    if f.cols < 36 || f.rows < 13 {
+        left(f, 0, 0, f.cols, "jpm   36 × 13   q Quit", bold(MINT, PAPER))
+        return ui.present(display, 1)
+    }
+    draw_tabs(f, v)
+    let wide = f.cols >= 72
+    let h = f.rows - 8
+    let w = if wide { f.cols * 43 / 100 } else { f.cols }
+    let rows = if wide { h } else { (h + 1) / 2 }
+    v.page = rows
+    if v.top > v.index { v.top = v.index }
+    if v.index >= v.top + rows { v.top = v.index - rows + 1 }
+    draw_list(f, v, w, rows)
+    if wide { draw_details(f, v, w, 4, f.cols - w - 1, h + 1) }
+    else { draw_details(f, v, 1, 5 + rows, f.cols - 2, h - rows) }
+    draw_actions(f, v)
+    if v.mode == HELP { draw_help(f, v.m) }
+    return ui.present(display, 1)
+}

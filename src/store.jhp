@@ -1,0 +1,154 @@
+// Only the selected program and its receipt are exchanged during an update.
+// Never follow a link where a directory or a generated file is expected.
+import libjihoop.numbers { LINUX_NR_GETDENTS64, LINUX_NR_OPENAT, LINUX_NR_UNLINKAT, LINUX_NR_EXECVE }
+
+fn mkdirs(a: *Arena, path: *u8) {
+    let kind = file_kind(a, path)
+    if kind == DIRECTORY { return }
+    if kind != 0 { fail(join(a, "expected a directory at ", path)) }
+    mkdirs(a, dir_name(a, path))
+    make_dir(a, path)
+}
+
+fn app_dir(m: *Manager, name: *u8) -> *u8 {
+    if !package_name(name) { fail("invalid command name") }
+    return file_at(m.mem, m.apps, name)
+}
+
+fn installed(m: *Manager, name: *u8) -> *App {
+    let a = m.mem
+    let dir = app_dir(m, name)
+    let kind = file_kind(a, dir)
+    if kind == 0 { return null }
+    let file = file_at(a, dir, "receipt")
+    if kind != DIRECTORY || !regular_file(a, file) { fail(join(a, "invalid installation of ", name)) }
+    let r = reader(a, read_source(a, file))
+    let p = read_app(r, "/")
+    if !equal(p.name, name) { error(r.tok, "receipt name mismatch") }
+    require_word(r, "built")
+    p.built = read_string(r)
+    if spelled(r.tok, "version") { read_next(r); p.version = read_string(r) }
+    if p.dep.git {
+        require_word(r, "commit")
+        p.commit = read_string(r)
+        if !valid_commit(p.commit) { error(r.tok, "invalid installed revision") }
+    }
+    if r.tok.kind != TK_EOF { error(r.tok, "invalid receipt") }
+    return p
+}
+
+fn applications(m: *Manager, all: bool) -> *App {
+    let a = m.mem
+    var list: *App = null
+    if file_kind(a, m.apps) != 0 {
+        if file_kind(a, m.apps) != DIRECTORY { fail("invalid apps directory") }
+        let fd = os_open(m.apps)
+        if fd < 0 { fail("cannot open apps directory") }
+        let data = alloc(a, 8192)
+        while true {
+            let n = syscall(LINUX_NR_GETDENTS64, fd, data, 8192)
+            if n == -4 { continue }
+            if n < 0 { fail("cannot read apps directory") }
+            if n == 0 { break }
+            var i = 0
+            while i < n {
+                let row = data + i
+                let bytes = row[16] as i64 + 256 * (row[17] as i64)
+                if bytes < 20 || i + bytes > n { fail("invalid directory entry") }
+                i += bytes
+                let name = row + 19
+                if !package_name(name) { continue }
+                let p = installed(m, name)
+                if p != null { add_app(&list, p) }
+            }
+        }
+        os_close(fd)
+    }
+    if all {
+        var item = catalog(m)
+        while item != null {
+            let next = item.next
+            if find_app(list, item.name) == null { add_app(&list, item) }
+            item = next
+        }
+    }
+    return list
+}
+
+fn lock_store(m: *Manager) -> i64 {
+    mkdirs(m.mem, m.home)
+    make_dir(m.mem, m.apps)
+    mkdirs(m.mem, m.bin)
+    // O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+    let flags = if HOST_TARGET == X86_64 { 0xb0000 } else { 0x8c000 }
+    let fd = syscall(LINUX_NR_OPENAT, -100, m.home, flags, 0)
+    if fd < 0 || os_lock_exclusive(fd) != 0 { fail("cannot lock installation directory") }
+    return fd
+}
+
+fn owned(m: *Manager, name: *u8) -> bool {
+    let dst = linux_link(m.mem, file_at(m.mem, m.bin, name))
+    return dst != null && equal(dst, file_at(m.mem, app_dir(m, name), "program"))
+}
+
+fn clear_stage(a: *Arena, stage: *u8) -> bool {
+    os_unlink(file_at(a, stage, "program"))
+    os_unlink(file_at(a, stage, "receipt"))
+    if syscall(LINUX_NR_UNLINKAT, -100, stage, 0x200) != 0 {
+        put(2, join(a, "jpm: unable to clear ", join(a, stage, "\n")))
+        return false
+    }
+    return true
+}
+
+fn publish(m: *Manager, p: *App, stage: *u8, updating: bool) -> bool {
+    let a = m.mem
+    let dir = app_dir(m, p.name)
+    let link = file_at(a, m.bin, p.name)
+    let target = file_at(a, dir, "program")
+    let saved = receipt(a, p)
+    if !new_file(file_at(a, stage, "receipt"), saved.data, saved.len) { return false }
+    let renameat2 = if HOST_TARGET == X86_64 { 316 } else { 276 }
+    let symlinkat = if HOST_TARGET == X86_64 { 266 } else { 36 }
+    if updating {
+        // RENAME_EXCHANGE leaves the previous installation in stage.
+        if !owned(m, p.name) || !regular_file(a, target) { return false }
+        if syscall(renameat2, -100, stage, -100, dir, 2) != 0 { return false }
+        clear_stage(a, stage);
+    } else {
+        // RENAME_NOREPLACE and symlinkat both fail if a destination exists.
+        if syscall(renameat2, -100, stage, -100, dir, 1) != 0 { return false }
+        if syscall(symlinkat, target, -100, link) != 0 {
+            clear_stage(a, dir)
+            return false
+        }
+    }
+    return true
+}
+
+fn remove_app(m: *Manager, name: *u8) {
+    let lock = lock_store(m)
+    let a = m.mem
+    if installed(m, name) == null { fail(join(a, "not installed: ", name)) }
+    let link = file_at(a, m.bin, name)
+    let dir = app_dir(m, name)
+    if file_kind(a, link) != 0 {
+        if !owned(m, name) { fail(join(a, "refusing to remove an unrelated command: ", link)) }
+        if syscall(LINUX_NR_UNLINKAT, -100, link, 0) != 0 { fail("cannot unlink command") }
+    }
+    if !clear_stage(a, dir) { fail("incomplete removal") }
+    os_close(lock)
+}
+
+fn run_app(m: *Manager, name: *u8, n: i64, rest: **u8) {
+    let a = m.mem
+    if installed(m, name) == null || !owned(m, name) { fail(join(a, "not installed: ", name)) }
+    let program = file_at(a, app_dir(m, name), "program")
+    if !regular_file(a, program) { fail("installed executable is missing") }
+    let args = alloc(a, (n + 2) * size_of(*u8)) as **u8
+    args[0] = file_at(a, m.bin, name)
+    var i = 0
+    while i < n { args[i + 1] = rest[i]; i += 1 }
+    syscall(LINUX_NR_EXECVE, program, args, m.env)
+    fail(join(a, "cannot run ", name))
+}

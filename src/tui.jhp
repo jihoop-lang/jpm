@@ -1,0 +1,283 @@
+import libjihoop.numbers { LINUX_NR_KILL }
+include "view.jhp"
+
+const BROWSE: i64 = 0
+const SEARCH: i64 = 1
+const ADD: i64 = 2
+const CONFIRM: i64 = 3
+const BUSY: i64 = 4
+const HELP: i64 = 5
+const LIMIT: i64 = 4096
+
+struct View {
+    m: *Manager
+    items: *App
+    rows: **App
+    total: i64, count: i64, size: i64
+    index: i64, top: i64, page: i64
+    mode: i64
+    only: bool
+    query: *u8, input: *u8
+    action: *u8, subject: *u8
+    pid: i64, pipe: i64
+    log: *u8, used: i64
+    notice: *u8, failed: bool
+    launch: *u8
+}
+
+fn action_text(v: *View) -> *u8 {
+    if equal(v.action, "remove") { return tr(v.m, "Remove", "삭제") }
+    if equal(v.action, "update") { return tr(v.m, "Update", "업데이트") }
+    return tr(v.m, "Install", "설치")
+}
+
+fn refilter(v: *View) {
+    v.size = 0
+    v.index = 0
+    v.top = 0
+    var p = v.items
+    while p != null {
+        if (!v.only || p.built != null) && matches(p, v.query) {
+            v.rows[v.size] = p
+            v.size += 1
+        }
+        p = p.next
+    }
+}
+
+fn load_view(v: *View, focus: *u8) {
+    let a = v.m.mem
+    reset_arena(a)
+    v.items = applications(v.m, true)
+    v.count = 0
+    v.total = 0
+    var p = v.items
+    while p != null {
+        if p.built != null { v.count += 1 }
+        v.total += 1
+        p = p.next
+    }
+    v.rows = alloc(a, v.total * size_of(*App)) as **App
+    refilter(v)
+    var i = 0
+    while focus != null && i < v.size {
+        if equal(v.rows[i].name, focus) { v.index = i; break }
+        i += 1
+    }
+}
+
+fn draw_help(f: *ui.Frame, m: *Manager) {
+    let w = if f.cols > 62 { 60 } else { f.cols - 2 }
+    let x = (f.cols - w) / 2
+    let y = (f.rows - 13) / 2
+    let c = ink(INK, PANEL)
+    ui.fill(f, x, y, w, 13, c)
+    ui.box(f, x, y, w, 13, ink(MINT, PANEL))
+    let col = x + 2
+    let n = w - 4
+    left(f, col, y + 1, n, tr(m, "jpm   Keyboard shortcuts", "jpm   단축키"), bold(MINT, PANEL))
+    left(f, col, y + 3, n, tr(m, "↑ ↓   j k    Move", "↑ ↓   j k    이동"), c)
+    left(f, col, y + 4, n, tr(m, "Tab   /      Filter and search", "Tab   /      목록 전환 및 검색"), c)
+    left(f, col, y + 5, n, tr(m, "a            Add path or URL", "a            경로나 URL 추가"), c)
+    left(f, col, y + 6, n, tr(m, "Enter        Install or update", "Enter        설치 또는 업데이트"), c)
+    left(f, col, y + 7, n, tr(m, "x            Exit and run", "x            종료하고 실행"), c)
+    left(f, col, y + 8, n, tr(m, "r            Remove", "r            삭제"), c)
+    left(f, col, y + 9, n, tr(m, "l            한국어", "l            English"), c)
+    left(f, col, y + 11, n, tr(m, "Esc  Back       q  Quit", "Esc  돌아가기    q  종료"), ink(FAINT, PANEL))
+}
+
+// Keep compiler diagnostics off the raw terminal. The worker shares exactly
+// the CLI transaction and wakes the event loop through a pipe.
+fn begin_job(v: *View, term: *ui.Session) {
+    let pipe2 = if HOST_TARGET == X86_64 { 293 } else { 59 }
+    let setpgid = if HOST_TARGET == X86_64 { 109 } else { 154 }
+    var pair = 0
+    v.mode = BROWSE
+    v.failed = true
+    v.notice = tr(v.m, "Cannot start worker", "작업을 시작할 수 없습니다")
+    if syscall(pipe2, &pair, 0x80000) != 0 { return }
+    let input = pair & 0xffffffff
+    let output = pair >> 32
+    let pid = os_fork()
+    if pid == 0 {
+        os_close(input)
+        if syscall(setpgid, 0, 0) != 0 || ui.restore_signals(term) != 0 { exit(1) }
+        let empty = os_open("/dev/null")
+        if empty < 0 || os_dup(empty, 0) < 0 || os_dup(output, 1) < 0 || os_dup(output, 2) < 0 { exit(1) }
+        os_close(empty)
+        os_close(output)
+        var name = v.subject
+        if equal(v.action, "remove") { remove_app(v.m, name) }
+        else if equal(v.action, "update") { install_app(v.m, null, name); }
+        else {
+            let p = if v.subject == v.input { source_app(v.m, v.input) } else { v.rows[v.index] }
+            name = install_app(v.m, p, null)
+        }
+        // The final line on success contains only the actual command name.
+        put(1, "\n")
+        println(name)
+        exit(0)
+    }
+    os_close(output)
+    if pid < 0 { os_close(input); return }
+    syscall(setpgid, pid, pid)
+    v.pid = pid
+    v.pipe = input
+    v.used = 0
+    v.log[0] = 0
+    v.mode = BUSY
+    v.notice = null
+}
+
+fn finish_job(v: *View, cancel: bool) -> bool {
+    if cancel { syscall(LINUX_NR_KILL, -v.pid, 15) }
+    os_close(v.pipe)
+    v.pipe = -1
+    var status = 0
+    var rc = os_wait(v.pid, &status)
+    while rc == -4 { rc = os_wait(v.pid, &status) }
+    v.failed = rc != v.pid || status != 0
+    v.pid = 0
+    v.mode = BROWSE
+    while v.used > 0 && v.log[v.used - 1] <= 32 { v.used -= 1 }
+    v.log[v.used] = 0
+    var start = v.used
+    if v.failed {
+        // Preserve the compiler diagnostic, including hints for missing tools.
+        start = 0
+        var end = 0
+        while end < v.used && v.log[end] != 10 { end += 1 }
+        v.log[end] = 0
+    } else {
+        while start > 0 && v.log[start - 1] != 10 { start -= 1 }
+    }
+    v.notice = v.log + start
+    if cancel { v.notice = tr(v.m, "Cancelled", "취소했습니다") }
+    else if v.used == 0 { v.notice = tr(v.m, "Operation failed", "작업에 실패했습니다") }
+    return !v.failed
+}
+
+fn read_job(v: *View) -> bool {
+    let n = os_read(v.pipe, v.log + v.used, LIMIT)
+    if n == -4 { return false }
+    if n <= 0 { return finish_job(v, false) }
+    v.used += n
+    if v.used > LIMIT {
+        copy_bytes(v.log, v.log + v.used - LIMIT, LIMIT)
+        v.used = LIMIT
+    }
+    return false
+}
+
+fn edit_input(v: *View, k: *ui.Key) {
+    let search = v.mode == SEARCH
+    let s = if search { v.query } else { v.input }
+    let n = length(s)
+    if k.code == ui.ESCAPE {
+        s[0] = 0
+        v.mode = BROWSE
+    } else if k.code == ui.ENTER {
+        if !search && n > 0 {
+            v.subject = s
+            v.action = "install"
+            v.mode = CONFIRM
+        } else { v.mode = BROWSE }
+        return
+    } else if k.code == ui.BACKSPACE && n > 0 {
+        s[ui.previous(s, n)] = 0
+    } else if k.code == 'u' as i64 && k.mods == ui.CTRL { s[0] = 0 }
+    else if k.bytes > 0 && k.mods == 0 && n + k.bytes <= LIMIT {
+        var i = 0
+        while i < k.bytes {
+            if k.text[i] < 32 || k.text[i] == 127 { return }
+            i += 1
+        }
+        copy_bytes(s + n, k.text, k.bytes)
+        s[n + k.bytes] = 0
+    }
+    if search { refilter(v) }
+}
+
+fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
+    let c = k.code
+    if c == ui.CLOSE || (c == 'c' as i64 && k.mods == ui.CTRL) { return false }
+    if c == ui.RESIZE { return true }
+    if v.mode == BUSY {
+        if c == ui.ESCAPE { finish_job(v, true) }
+        return true
+    }
+    if t.cols < 36 || t.rows < 13 { return c != 'q' as i64 }
+    if v.mode == SEARCH || v.mode == ADD { edit_input(v, k); return true }
+    if c == 'q' as i64 { return false }
+    if v.mode == HELP { if c == ui.ESCAPE || c == '?' as i64 || c == ui.ENTER { v.mode = BROWSE }; return true }
+    if v.mode == CONFIRM {
+        if c == 'y' as i64 && k.mods == 0 { begin_job(v, t) }
+        else if c == 'n' as i64 || c == ui.ESCAPE { v.mode = BROWSE }
+        return true
+    }
+    v.notice = null
+    if c == 'l' as i64 { v.m.ko = !v.m.ko }
+    else if c == '?' as i64 { v.mode = HELP }
+    else if c == '/' as i64 { v.mode = SEARCH }
+    else if c == 'a' as i64 { v.mode = ADD; v.input[0] = 0 }
+    else if c == ui.ESCAPE { v.query[0] = 0; refilter(v) }
+    else if c == ui.TAB || c == ui.LEFT || c == ui.RIGHT { v.only = !v.only; refilter(v) }
+    else if v.size > 0 {
+        let p = v.rows[v.index]
+        if c == ui.UP || c == 'k' as i64 { v.index -= 1 }
+        else if c == ui.DOWN || c == 'j' as i64 { v.index += 1 }
+        else if c == ui.HOME || c == 'g' as i64 { v.index = 0 }
+        else if c == ui.END || c == 'G' as i64 { v.index = v.size - 1 }
+        else if c == ui.PAGE_UP { v.index -= v.page }
+        else if c == ui.PAGE_DOWN { v.index += v.page }
+        else if c == 'x' as i64 && p.built != null { v.launch = p.name; return false }
+        else if c == ui.ENTER || (c == 'r' as i64 && p.built != null) ||
+            (c == 'i' as i64 && p.built == null) || (c == 'u' as i64 && p.built != null) {
+            v.subject = p.name
+            v.action = if c == 'r' as i64 { "remove" } else if p.built == null { "install" } else { "update" }
+            v.mode = CONFIRM
+        }
+        if v.index < 0 { v.index = 0 }
+        if v.index >= v.size { v.index = v.size - 1 }
+    }
+    return true
+}
+
+fn browse(m: *Manager) -> i64 {
+    let a = m.mem
+    let v = alloc(a, size_of(View)) as *View
+    v.m = m
+    v.query = alloc(a, LIMIT + 1)
+    v.input = alloc(a, LIMIT + 1)
+    v.log = alloc(a, LIMIT * 2 + 1)
+    v.pipe = -1
+    m.mem = arena()
+    load_view(v, null)
+    var t = zeroed(ui.Session)
+    if !ui.open(&t) { put(2, "jpm: open a terminal or use jpm search / jpm list\n"); return 1 }
+    var d = zeroed(ui.Screen)
+    ui.init(&d)
+    var k = zeroed(ui.Key)
+    var status = 0
+    while true {
+        if !paint(v, &t, &d) { status = 1; break }
+        let rc = ui.read_event(&t, if v.pid == 0 { -1 } else { 100 }, v.pipe, &k)
+        if rc < 0 { status = 1; break }
+        if rc == 0 { continue }
+        if k.code == ui.WAKE {
+            if read_job(v) {
+                // Parsing a broken receipt may exit. Always leave raw mode first.
+                if !ui.close(&t) { status = 1; break }
+                if equal(v.action, "install") { v.query[0] = 0 }
+                load_view(v, v.notice)
+                ui.invalidate(&d)
+                if !ui.open(&t) { status = 1; break }
+            }
+        } else if !handle_key(v, &t, &k) { break }
+    }
+    if v.pid != 0 { finish_job(v, true) }
+    ui.destroy(&d)
+    if !ui.close(&t) { return 1 }
+    if v.launch != null { run_app(m, v.launch, 0, null) }
+    return status
+}

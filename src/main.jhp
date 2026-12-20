@@ -1,0 +1,126 @@
+import libjihoop.platform *
+import libjihoop.crt { libjihoop_start, libjihoop_x86_64, libjihoop_aarch64 }
+import std.arena *
+import std.bytes *
+import std.io *
+import tui as ui
+
+// Use the same manifest grammar, path rules and Git transport as jihoop.
+include "@jihoop/compiler/driver.jhp"
+include "catalog.jhp"
+include "store.jhp"
+include "build.jhp"
+include "tui.jhp"
+
+fn usage(fd: i64) -> i64 {
+    put(fd, `jpm · Applications for jihoop and Jihoop Script
+
+  jpm [tui]                        Browse programs in a terminal
+  jpm search [TEXT]                Search the catalog and installed programs
+  jpm list                         Show installed programs
+  jpm info NAME                    Show version, source and command
+  jpm install SOURCE [OPTIONS]     Build and install a program
+  jpm update NAME [--offline]      Rebuild from the recorded source
+  jpm remove NAME                  Uninstall a managed command
+  jpm run NAME [-- ARG ...]        Run without changing PATH
+
+SOURCE is a catalog name, project, .jhp, .jhps, https:// or file:/// Git URL.
+Options: --name NAME, --entry FILE, --branch BRANCH | --tag TAG | --rev SHA, --offline
+JPM_PREFIX defaults to ~/.local. JPM_CATALOG selects a local catalog.
+`)
+    return if fd == 1 { 0 } else { 2 }
+}
+
+fn describe(m: *Manager, p: *App) -> *u8 {
+    if m.ko && p.ko != null { return p.ko }
+    if p.about != null { return p.about }
+    return p.dep.location
+}
+
+fn info(m: *Manager, p: *App) {
+    let a = m.mem
+    println(p.name)
+    if p.about != null || (m.ko && p.ko != null) { println(describe(m, p)) }
+    println(join(a, "Compiler   ", app_kind(p)))
+    println(join(a, "Source     ", p.dep.location))
+    if p.dep.git && p.dep.selector[0] != 0 {
+        println(join(a, "Tracking   ", join(a, p.dep.selector, join(a, " ", p.dep.reference))))
+    }
+    if p.built == null && p.entry != null { println(join(a, "Entry      ", p.entry)) }
+    if p.built != null {
+        println(join(a, "Entry      ", p.built))
+        println(join(a, "Version    ", app_version(a, p)))
+        if p.commit != null { println(join(a, "Commit     ", p.commit)) }
+        println(join(a, "Command    ", file_at(a, m.bin, p.name)))
+    } else { println("Not installed") }
+}
+
+fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
+    if n < 1 || args[0][0] == '-' { return usage(2) }
+    let p = source_app(m, args[0])
+    var i = 1
+    while i < n {
+        let opt = args[i]
+        i += 1
+        if equal(opt, "--offline") { m.offline = true; continue }
+        if i >= n { return usage(2) }
+        let value = args[i]
+        i += 1
+        if equal(opt, "--name") && package_name(value) { p.name = value }
+        else if equal(opt, "--entry") && package_file(value) { p.entry = value }
+        else if p.dep.git && ((equal(opt, "--rev") && valid_commit(value)) ||
+            ((equal(opt, "--tag") || equal(opt, "--branch")) && valid_ref(value))) {
+            p.dep.selector = opt + 2
+            p.dep.reference = value
+        } else { return usage(2) }
+    }
+    println(join(m.mem, "Installed ", install_app(m, p, null)))
+    return 0
+}
+
+fn command(argc: i64, argv: **u8) -> i64 {
+    let cmd = if argc == 1 { "tui" } else { argv[1] }
+    if equal(cmd, "--version") { println("jpm 0.1.0"); return 0 }
+    if equal(cmd, "--help") || equal(cmd, "-h") { return usage(1) }
+    let m = manager(arena(), argv + argc + 1)
+    if equal(cmd, "tui") && argc <= 2 { return browse(m) }
+    if equal(cmd, "install") { return install_args(m, argc - 2, argv + 2) }
+    if (equal(cmd, "list") && argc == 2) || (equal(cmd, "search") && argc <= 3) {
+        let q = if argc == 3 { argv[2] } else { "" }
+        var p = applications(m, equal(cmd, "search"))
+        while p != null {
+            if matches(p, q) {
+                print(p.name); print("\t")
+                print(app_kind(p)); print("\t")
+                print(if p.built == null { "available" } else { app_version(m.mem, p) })
+                print("\t"); println(describe(m, p))
+            }
+            p = p.next
+        }
+        return 0
+    }
+    if equal(cmd, "info") && argc == 3 {
+        var p = installed(m, argv[2])
+        if p == null { p = find_app(catalog(m), argv[2]) }
+        if p == null { fail("unknown program") }
+        info(m, p)
+        return 0
+    }
+    if equal(cmd, "update") && (argc == 3 || (argc == 4 && equal(argv[3], "--offline"))) {
+        m.offline = argc == 4
+        println(join(m.mem, "Updated ", install_app(m, null, argv[2])))
+        return 0
+    }
+    if equal(cmd, "remove") && argc == 3 {
+        remove_app(m, argv[2])
+        println(join(m.mem, "Removed ", argv[2]))
+        return 0
+    }
+    if equal(cmd, "run") && argc >= 3 {
+        let start = if argc > 3 && equal(argv[3], "--") { 4 } else { 3 }
+        run_app(m, argv[2], argc - start, argv + start)
+    }
+    return usage(2)
+}
+
+fn main(argc: i64, argv: **u8) -> i64 { command(argc, argv) }

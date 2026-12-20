@@ -1,0 +1,163 @@
+// Reuse the compiler's non-interactive, hook-free Git client. The cache is
+// keyed by full commit and shared by different tools from the same repository.
+fn checkout(m: *Manager, p: *App) -> *u8 {
+    let a = m.mem
+    let d = &p.dep
+    let cache = file_at(a, m.home, "sources")
+    make_dir(a, cache)
+    let env = git_environment(a, m.env)
+    var ref: *u8 = "HEAD"
+    if equal(d.selector, "branch") { ref = join(a, "refs/heads/", d.reference) }
+    if equal(d.selector, "tag") { ref = join(a, "refs/tags/", d.reference) }
+    var id = p.commit
+    if equal(d.selector, "rev") { id = d.reference }
+    else if !m.offline { id = remote_id(a, env, cache, d.location, ref) }
+    if id == null {
+        if m.offline { fail("offline Git installs need a cached --rev") }
+        fail("cannot resolve Git revision")
+    }
+    let dir = file_at(a, cache, id)
+    if file_kind(a, dir) == 0 {
+        if m.offline { fail("Git revision unavailable offline") }
+        let stage = output_name(a, file_at(a, cache, "fetch"))
+        if os_mkdir(stage) != 0 { fail("cannot prepare Git checkout") }
+        let ok = git_command(a, env, stage, "init", d.location, id) &&
+            git_command(a, env, stage, "fetch", d.location, id) &&
+            git_command(a, env, stage, "checkout", d.location, id)
+        let head = checkout_id(a, stage)
+        if !ok || head == null || !equal(id, head) || os_rename(stage, dir) != 0 {
+            discard_stage(a, env, stage)
+            fail("Git checkout failed")
+        }
+    }
+    if file_kind(a, dir) != DIRECTORY { fail("invalid Git cache") }
+    let head = checkout_id(a, dir)
+    if head == null || !equal(head, id) { fail("damaged Git cache") }
+    p.commit = id
+    return dir
+}
+
+fn source_app(m: *Manager, value: *u8) -> *App {
+    let a = m.mem
+    if !plain_text(value) { fail("invalid source") }
+    let p = alloc(a, size_of(App)) as *App
+    if starts_with(value, "https://") || starts_with(value, "file:///") {
+        if !git_location(value) { fail("invalid Git URL") }
+        p.dep.git = true
+        p.dep.location = value
+        p.dep.selector = ""
+        p.dep.reference = ""
+    } else {
+        if package_name(value) {
+            let item = find_app(catalog(m), value)
+            if item != null { return item }
+            if file_kind(a, value) == 0 { fail(join(a, "unknown package: ", value)) }
+        }
+        let here = project_directory(a, ".")
+        if here == null { fail("cannot resolve current directory") }
+        p.dep.location = file_at(a, here, value)
+    }
+    return p
+}
+
+fn basename(path: *u8) -> *u8 {
+    var i = length(path)
+    while i > 0 && path[i - 1] != '/' { i -= 1 }
+    return path + i
+}
+
+fn resolve_app(m: *Manager, p: *App) -> *u8 {
+    let a = m.mem
+    var path = p.dep.location
+    if p.dep.git { path = checkout(m, p) }
+    p.version = null
+    if file_kind(a, path) == DIRECTORY {
+        let root = project_directory(a, path)
+        if root == null { fail("cannot open project") }
+        if !p.dep.git { p.dep.location = root }
+        let src = manifest_in(a, root, null)
+        if src == null && p.entry == null { fail("expected jihoop.jihoop or --entry FILE") }
+        let pkg = parse_manifest(a, root, src)
+        if p.name == null && p.entry == null { p.name = pkg.name }
+        p.version = pkg.version
+        p.built = if p.entry == null { pkg.entry } else { p.entry }
+        path = file_at(a, root, p.built)
+    } else {
+        if p.entry != null { fail("--entry needs a project directory or Git URL") }
+        p.built = basename(path)
+        let parent = project_directory(a, dir_name(a, path))
+        if parent == null { fail(join(a, "cannot open source directory for ", path)) }
+        path = file_at(a, parent, p.built)
+        p.dep.location = path
+    }
+    if !plain_text(p.dep.location) { fail("invalid source path") }
+    let script = ends_with(path, ".jhps")
+    if !script && !ends_with(path, ".jhp") { fail("expected a .jhp or .jhps source") }
+    if !regular_file(a, path) { fail(join(a, "source not found: ", path)) }
+    if p.name == null {
+        let file = basename(path)
+        p.name = substring(a, file, length(file) - if script { 5 } else { 4 })
+    }
+    if !package_name(p.name) { fail("invalid command name, use --name NAME") }
+    return path
+}
+
+fn build_app(m: *Manager, p: *App, path: *u8, output: *u8) -> bool {
+    let a = m.mem
+    let tool = app_kind(p)
+    let script = equal(tool, "jihoop-script")
+    let override = linux_env(m.env, if script { "JIHOOP_SCRIPT=" } else { "JIHOOP=" })
+    var search = linux_env(m.env, "PATH=")
+    var exe = tool
+    if override != null {
+        exe = basename(override)
+        if exe != override { search = dir_name(a, override) }
+    } else {
+        let self = linux_link(a, "/proc/self/exe")
+        if self != null {
+            let dir = dir_name(a, self)
+            search = if search == null { dir } else { join(a, dir, join(a, ":", search)) }
+        }
+    }
+    let args = alloc(a, 8 * size_of(*u8)) as **u8
+    args[0] = exe
+    args[1] = "build"
+    args[2] = "-O3"
+    args[3] = path
+    args[4] = "-o"
+    args[5] = output
+    if m.offline { args[6] = "--offline" }
+    let hint = if script { "install jihoop-script or set JIHOOP_SCRIPT" } else { "install jihoop or set JIHOOP" }
+    return linux_run(a, search, m.env, args, 1, hint)
+}
+
+fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
+    let a = m.mem
+    let lock = lock_store(m)
+    let updating = update != null
+    var item = p
+    if updating {
+        item = installed(m, update)
+        if item == null { fail(join(a, "not installed: ", update)) }
+        if !owned(m, update) { fail("refusing to update a missing or unrelated command") }
+    }
+    let path = resolve_app(m, item)
+    let name = item.name
+    if !updating {
+        if installed(m, name) != null { fail(join(a, "already installed, use jpm update ", name)) }
+        if file_kind(a, file_at(a, m.bin, name)) != 0 { fail(join(a, "command already exists: ", name)) }
+    }
+    let stage = output_name(a, file_at(a, m.home, "install"))
+    if os_mkdir(stage) != 0 { fail("cannot create build directory") }
+    let out = file_at(a, stage, "program")
+    if !build_app(m, item, path, out) || file_kind(a, out) != REGULAR_FILE {
+        clear_stage(a, stage)
+        fail(join(a, "build failed for ", name))
+    }
+    if !publish(m, item, stage, updating) {
+        clear_stage(a, stage)
+        fail(join(a, "could not publish ", name))
+    }
+    os_close(lock)
+    return name
+}

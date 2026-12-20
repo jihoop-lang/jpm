@@ -1,0 +1,196 @@
+// The built-in catalog works without a network connection until installation.
+// A private catalog uses the same syntax. Paths start beside that file.
+fn defaults() -> *u8 {
+    return `
+app "folio" git "https://github.com/jihoop-lang/folio.git" branch "main"
+    about "Build static sites from Markdown." ko "마크다운으로 정적 웹사이트를 만듭니다."
+app "jlogs" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/logs.jhps"
+    about "Summarize HTTP latency and errors by route." ko "경로별 HTTP 응답 시간과 오류를 요약합니다."
+app "jsales" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/sales.jhps"
+    about "Rank product sales from CSV files." ko "CSV 파일에서 상품별 매출 순위를 계산합니다."
+app "jtop" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "examples/script/top.jhps"
+    about "Count frequent words from standard input." ko "표준 입력에서 자주 나오는 단어를 셉니다."
+app "tui" git "https://github.com/jihoop-lang/tui.git" branch "main"
+    about "Explore the interactive terminal color gallery." ko "터미널에서 대화형 색상 팔레트를 둘러봅니다."
+`
+}
+
+struct Manager {
+    mem: *Arena
+    env: **u8
+    bin: *u8
+    home: *u8
+    apps: *u8
+    offline: bool
+    ko: bool
+}
+
+struct App {
+    name: *u8
+    dep: Dependency
+    entry: *u8
+    about: *u8
+    ko: *u8
+    built: *u8
+    version: *u8
+    commit: *u8
+    next: *App
+}
+
+fn fail(msg: *u8) {
+    put(2, "jpm: ")
+    put(2, msg)
+    put(2, "\n")
+    exit(1)
+}
+
+fn manager(a: *Arena, env: **u8) -> *Manager {
+    let m = alloc(a, size_of(Manager)) as *Manager
+    m.mem = a
+    m.env = env
+    var prefix = linux_env(env, "JPM_PREFIX=")
+    if prefix == null {
+        let home = linux_env(env, "HOME=")
+        if home == null { fail("set HOME or JPM_PREFIX") }
+        prefix = file_at(a, home, ".local")
+    }
+    if prefix[0] != '/' || !plain_text(prefix) { fail("expected an absolute installation prefix") }
+    m.bin = file_at(a, prefix, "bin")
+    m.home = file_at(a, prefix, "share/jpm")
+    m.apps = file_at(a, m.home, "apps")
+    var lang = linux_env(env, "JPM_LANG=")
+    if lang == null { lang = linux_env(env, "LC_ALL=") }
+    if lang == null { lang = linux_env(env, "LC_MESSAGES=") }
+    if lang == null { lang = linux_env(env, "LANG=") }
+    m.ko = lang != null && starts_with(lang, "ko")
+    return m
+}
+
+fn ends_with(s: *u8, suffix: *u8) -> bool {
+    let i = length(s) - length(suffix)
+    return i >= 0 && equal(s + i, suffix)
+}
+
+fn app_kind(p: *App) -> *u8 {
+    var entry = p.built
+    if entry == null { entry = p.entry }
+    if entry == null { entry = p.dep.location }
+    if ends_with(entry, ".jhps") { return "jihoop-script" }
+    return "jihoop"
+}
+
+fn app_version(a: *Arena, p: *App) -> *u8 {
+    if p.version != null { return p.version }
+    if p.commit != null { return substring(a, p.commit, 8) }
+    return if p.built == null { "—" } else { "local" }
+}
+
+fn before(s: *u8, t: *u8) -> bool {
+    var i = 0
+    while s[i] != 0 && s[i] == t[i] { i += 1 }
+    return s[i] < t[i]
+}
+
+fn find_app(head: *App, name: *u8) -> *App {
+    var p = head
+    while p != null && !equal(p.name, name) { p = p.next }
+    return p
+}
+
+fn add_app(head: **App, p: *App) {
+    var at = head
+    while *at != null && before((*at).name, p.name) { at = &(*at).next }
+    if *at != null && equal((*at).name, p.name) { fail("duplicate application name") }
+    p.next = *at
+    *at = p
+}
+
+fn read_app(r: *Reader, dir: *u8) -> *App {
+    let p = alloc(r.mem, size_of(App)) as *App
+    require_word(r, "app")
+    p.name = read_string(r)
+    if !package_name(p.name) { error(r.tok, "invalid command name") }
+    if spelled(r.tok, "path") {
+        read_next(r)
+        p.dep.location = file_at(r.mem, dir, read_string(r))
+    } else {
+        p.dep.site = r.tok
+        read_git(r, &p.dep)
+        if p.dep.location[0] == '.' { p.dep.location = file_at(r.mem, dir, p.dep.location) }
+    }
+    if spelled(r.tok, "entry") {
+        read_next(r)
+        p.entry = read_string(r)
+        if !package_file(p.entry) { error(r.tok, "entry must stay inside the project") }
+    }
+    if spelled(r.tok, "about") { read_next(r); p.about = read_string(r) }
+    if spelled(r.tok, "ko") { read_next(r); p.ko = read_string(r) }
+    return p
+}
+
+fn catalog(m: *Manager) -> *App {
+    let a = m.mem
+    let path = linux_env(m.env, "JPM_CATALOG=")
+    var dir = project_directory(a, ".")
+    if dir == null { fail("cannot resolve current directory") }
+    var s = alloc(a, size_of(Source)) as *Source
+    if path == null {
+        s.path = "<catalog>"
+        s.data = defaults()
+        s.len = length(s.data)
+        s.line = 1
+    } else {
+        let file = file_at(a, dir, path)
+        if !regular_file(a, file) { fail(join(a, "cannot open catalog ", file)) }
+        s = read_source(a, file)
+        dir = dir_name(a, file)
+    }
+    var list: *App = null
+    let r = reader(a, s)
+    while r.tok.kind != TK_EOF { add_app(&list, read_app(r, dir)) }
+    return list
+}
+
+fn folded(ch: u8) -> u8 {
+    if ch >= 'A' && ch <= 'Z' { return (ch + 32) as u8 }
+    return ch
+}
+
+fn contains_text(s: *u8, q: *u8) -> bool {
+    if s == null { return false }
+    var i = 0
+    while s[i] != 0 {
+        var j = 0
+        while q[j] != 0 && folded(q[j]) == folded(s[i + j]) { j += 1 }
+        if q[j] == 0 { return true }
+        i += 1
+    }
+    return false
+}
+
+fn matches(p: *App, q: *u8) -> bool {
+    return q[0] == 0 || contains_text(p.name, q) || contains_text(p.about, q) ||
+        contains_text(p.ko, q) || contains_text(app_kind(p), q)
+}
+
+fn field(b: *Buffer, key: *u8, value: *u8) {
+    if value == null || value[0] == 0 { return }
+    append_text(b, key)
+    quote_string(b, value)
+}
+
+fn receipt(a: *Arena, p: *App) -> *Buffer {
+    let b = buffer(a)
+    field(b, "app ", p.name)
+    let d = &p.dep
+    field(b, if d.git { " git " } else { " path " }, d.location)
+    if d.git && d.selector[0] != 0 { field(b, join(a, " ", join(a, d.selector, " ")), d.reference) }
+    field(b, " entry ", p.entry)
+    field(b, " about ", p.about)
+    field(b, " ko ", p.ko)
+    field(b, "\nbuilt ", p.built)
+    field(b, " version ", p.version)
+    field(b, " commit ", p.commit)
+    push(b, 10)
+    return b
+}
