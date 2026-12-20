@@ -19,6 +19,15 @@ done
 "$JIHOOP" build -O3
 case "${1:-build}" in
     build) out/jpm --version ;;
-    test) python3 -B tests/test.py ;;
+    test)
+        script=${JIHOOP_SCRIPT:-jihoop-script}
+        if [ -z "${JIHOOP_SCRIPT:-}" ] && [ -x out/jihoop-script ]; then script=out/jihoop-script; fi
+        JIHOOP_SCRIPT=$(realpath "$(command -v "$script")")
+        export JIHOOP_SCRIPT
+        work=$(mktemp -d "$PWD/out/test.XXXXXXXX")
+        trap 'rm -rf "$work"' EXIT
+        "$JIHOOP_SCRIPT" build --offline tests/test.jhps -o "$work/check"
+        (cd "$work" && ./check "$OLDPWD")
+        ;;
     *) echo 'usage: ./dev [test]' >&2; exit 2 ;;
 esac

@@ -136,8 +136,7 @@ app "palette" git "https://github.com/jihoop-lang/tui.git" branch "main"
 library "helpers" path "./helpers" entry "mod.jhp"
 ```
 
-Python 3으로 `./dev test`를 실행하면 임시 설치 경로에서 명령줄,
-로컬 Git, 가상 터미널을 검사합니다. Script 테스트에는
-`jihoop-script`가 필요합니다.
+Jihoop Script로 `./dev test`를 실행하면 임시 설치 경로에서 명령줄과 로컬 Git,
+패키지 업데이트를 검사합니다. 터미널 테스트에는 tui의 [공용 PTY 도구](https://github.com/jihoop-lang/tui/tree/main/testing)를 사용합니다.
 
 [Apache 2.0 라이선스](LICENSE)

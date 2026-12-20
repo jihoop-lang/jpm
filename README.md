@@ -131,6 +131,7 @@ app "palette" git "https://github.com/jihoop-lang/tui.git" branch "main"
 library "helpers" path "./helpers" entry "mod.jhp"
 ```
 
-Run `./dev test` with Python 3 for CLI, local Git and pseudo-terminal tests.
-Script cases run when the Script compiler is available. Tests use temporary
-prefixes. See [LICENSE](LICENSE) for the Apache 2.0 license.
+Run `./dev test` with Jihoop Script to check the CLI, Git registry and
+package updates in temporary prefixes. The terminal tests use the
+[shared PTY driver](https://github.com/jihoop-lang/tui/tree/main/testing) from tui.
+See [LICENSE](LICENSE) for the Apache 2.0 license.
