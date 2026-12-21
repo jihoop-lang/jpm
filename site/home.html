@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>jpm · Jihoop Project Package Manager</title>
+<meta name="description" content="Install Jihoop tools on Linux, explore the package registry and manage project dependencies with jpm.">
+<link rel="icon" href="assets/rabbit.svg">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<script defer src="home.js"></script>
+</head>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h2"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+</svg>
+<header><div class="wrap">
+<a class="logo" href="./"><img src="assets/rabbit.svg" width="34" height="34" alt="">jpm</a>
+<nav><a href="#packages" data-ko="패키지">Packages</a><a href="#projects" data-ko="프로젝트">Projects</a></nav>
+<a class="lang" href="?lang=ko" lang="ko" data-ko="English">한국어</a>
+<a href="https://github.com/jihoop-lang/jpm">GitHub ↗</a>
+</div></header>
+<main>
+<section class="hero wrap">
+<div class="intro">
+<div class="eyebrow">jpm <span>v@VERSION@</span> · Linux x86-64 / ARM64</div>
+<h1><span data-ko="Jihoop 도구를">Jihoop tools,</span><br><em data-ko="한곳에서.">one command.</em></h1>
+<p data-ko="jpm으로 Linux에 Jihoop 프로그램을 설치하고 프로젝트의 의존성을 관리하세요.">Install Jihoop programs on Linux and manage your project dependencies with jpm.</p>
+<button class="copy primary"><code>curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+<div class="links"><a href="install.sh" data-ko="설치 스크립트 보기">Read install.sh</a><a href="downloads/SHA256SUMS" data-ko="체크섬">Checksums</a><a href="#start" data-ko="다음 단계 ↓">Next steps ↓</a></div>
+</div>
+<img class="art" src="assets/parcel.svg" alt="" width="500" height="452">
+</section>
+<section id="start"><div class="wrap split">
+<div><h2 data-ko="첫 패키지 설치하기">Install your first package</h2>
+<p data-ko="설치 스크립트는 SHA-256을 확인하고 jpm을 ~/.local/bin에 연결합니다. 빌드용 Jihoop 컴파일러가 포함되어 있습니다. Git을 준비한 다음 jsh를 설치해 보세요.">The installer checks SHA-256 and links jpm in ~/.local/bin. A private Jihoop compiler is included. With Git installed, try the jsh shell.</p>
+<a href="https://jihoop-lang.github.io/jsh/" data-ko="jsh 살펴보기 ↗">Explore jsh ↗</a></div>
+<button class="copy block"><code>export PATH="$HOME/.local/bin:$PATH"
+jpm install jsh
+jsh</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+</div></section>
+<section id="packages" class="wrap">
+<div class="row"><h2 data-ko="패키지 목록">Package registry</h2>
+<input hidden type="search" placeholder="Search packages" aria-label="Search packages"></div>
+<p data-ko="명령을 눌러 복사하세요. jihoop-script로 빌드하는 도구는 먼저 jpm install jihoop-script를 실행하세요.">Click a command to copy it. For tools built with jihoop-script, run jpm install jihoop-script first.</p>
+<ul>
+@PACKAGES@
+</ul>
+<p id="empty" hidden data-ko="검색 결과가 없습니다.">No matching packages.</p>
+</section>
+<section id="projects"><div class="wrap split">
+<div><h2 data-ko="프로젝트 의존성 관리">Project dependencies</h2>
+<p data-ko="jpm deps로 의존성을 추가하고 고정한 Git 커밋을 확인하세요. 팀과 같은 버전을 사용하려면 jihoop.jihoop과 jihoop.lock을 함께 커밋하세요.">Use jpm deps to add dependencies and check pinned Git commits. Commit jihoop.jihoop and jihoop.lock so your team builds with the same versions.</p>
+<a id="guide" href="https://github.com/jihoop-lang/jpm#project-dependencies" data-ko="사용 설명서 ↗">Read the guide ↗</a></div>
+<button class="copy block"><code>jpm init demo
+cd demo
+jpm deps add libmath
+jpm deps</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+</div></section>
+</main>
+<footer class="wrap"><a class="logo" href="#"><img src="assets/rabbit.svg" width="28" height="28" alt="">jpm</a><a href="https://jihoop-lang.github.io/" data-ko="Jihoop 프로젝트">The Jihoop Project</a><a href="https://github.com/jihoop-lang/jpm">GitHub</a><a href="LICENSE.txt">Apache 2.0</a></footer>
+<div id="notice" role="status"></div>
+</body>
+</html>

@@ -10,7 +10,20 @@ Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native Li
 The [registry](registry.jpm) opens offline. Installation builds the selected source with
 `jihoop build -O3` or `jihoop-script build -O3`.
 
-## Start
+## Install on Linux
+
+Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). Use Linux x86-64 or ARM64 with Git, curl, tar, gzip and GNU coreutils.
+
+```sh
+curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+jpm install jsh
+jsh
+```
+
+The installer checks SHA-256 and links `~/.local/bin/jpm`. It includes a registry snapshot and a private compiler. Run the installer again to upgrade. For a jpm-managed installation, use `jpm update jpm`.
+
+## Build from source
 
 Use Linux x86-64 or AArch64 with procfs, Git, a UTF-8 terminal and
 [jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install).

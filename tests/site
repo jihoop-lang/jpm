@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+dist=$PWD/out/site/dist
+(cd "$dist/downloads" && sha256sum -c SHA256SUMS)
+work=$(mktemp -d "$PWD/out/site-test.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+unset JPM_CATALOG JPM_PREFIX JIHOOP JIHOOP_LIB JIHOOP_SCRIPT
+export HOME="$work/home" PATH="$work/tools:/usr/bin:/bin" DIST="$dist"
+mkdir -p "$HOME" "$work/tools"
+# Intercept only the expected Pages URLs and exercise the real tarballs.
+cat > "$work/tools/curl" <<'CURL'
+#!/bin/sh
+set -eu
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        https://jihoop-lang.github.io/jpm/install.sh) cat "$DIST/install.sh"; exit ;;
+        https://jihoop-lang.github.io/jpm/downloads/*.tar.gz)
+            test "$2" = -o
+            if [ -n "${CORRUPT-}" ]; then echo corrupt > "$3"
+            else cp "$DIST/downloads/${1##*/}" "$3"; fi
+            exit ;;
+    esac
+    shift
+done
+exit 1
+CURL
+chmod +x "$work/tools/curl"
+if CORRUPT=1 sh "$dist/install.sh" 2>"$work/error"; then exit 1; fi
+grep -q 'checksum mismatch' "$work/error"
+test ! -e "$HOME/.local/bin/jpm"
+echo keep > "$HOME/.local/bin/jpm"
+if sh "$dist/install.sh" 2>"$work/error"; then exit 1; fi
+test "$(cat "$HOME/.local/bin/jpm")" = keep
+unlink "$HOME/.local/bin/jpm"
+curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+sh "$dist/install.sh"
+test ! -e "$HOME/.local/bin/jihoop"
+jpm search | grep '^jsh'
+jpm --version
+cd "$work"
+jpm init sample
+jpm install ./sample --offline
+test "$(sample)" = 'Hello, jihoop!'
+jpm doctor
+jpm remove sample
+echo 'Installer, checksum, command ownership, offline catalog and private compiler passed'

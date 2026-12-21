@@ -1,0 +1,83 @@
+:root { --ink:#152e2a; --quiet:#475e57; --paper:#fcfaf3; --line:#d5dace; --green:#00644f; --orange:#cf451f }
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0;background:var(--paper);color:var(--ink);font:1rem/1.65 var(--ui);overflow-wrap:anywhere}
+a {text-decoration:none;color:inherit;font-weight:600}
+a:hover {text-decoration:underline;text-underline-offset:4px}
+button,input {font:inherit;color:inherit}
+button {cursor:pointer}
+svg {width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible {outline:3px solid var(--orange);outline-offset:4px}
+.wrap {width:min(88%,1140px);margin:auto}
+header {border-bottom:1px solid var(--line)}
+header .wrap,footer,nav,.logo,.links,.row,li,.copy {display:flex;align-items:center;gap:1.8rem}
+header .wrap {height:82px;font-size:.94rem}
+.logo {gap:.6rem;font:700 2.1rem/1 var(--display);letter-spacing:-.06em;margin-right:1.2rem}
+.lang {margin-left:auto}
+h1,h2,p {margin:0}
+h1,h2 {font-family:var(--display);letter-spacing:-.06em;line-height:1.05}
+h1 {font-size:clamp(3rem,5.8vw,5rem);margin:1.5rem 0}
+h1 em {color:var(--green);font-style:normal}
+:lang(ko) h1 {line-height:1.15}
+h2 {font-size:clamp(1.75rem,3.2vw,2.55rem);line-height:1.2}
+.hero,.split {display:grid;align-items:center;grid-template-columns:1.2fr 1fr;gap:4%}
+.hero {padding-block:clamp(3rem,6vw,6rem)}
+.eyebrow,code,small {font:500 .87rem/1.6 var(--mono)}
+.eyebrow {color:var(--green)}
+.eyebrow span {font-weight:700}
+p {color:var(--quiet);margin:.95rem 0}
+.intro p {max-width:29rem;font-size:1.17rem;margin-bottom:1.8rem}
+.art {width:100%;height:auto;display:block}
+.copy {border:1px solid #bac7bd;border-radius:8px;justify-content:space-between;gap:1rem;background:transparent;padding:.6rem .85rem;text-align:left;max-width:100%}
+.copy:hover {border-color:var(--green);background:#ebf2e9}
+.copy code {white-space:pre-wrap;min-width:0;word-break:normal;overflow-wrap:anywhere}
+.primary,.block {background:var(--ink);color:#fffdf7;border:none;width:100%;padding:1.15rem 1.35rem;border-radius:12px}
+.primary:hover,.block:hover {background:#22483e}
+.primary svg,.block svg {color:#a8eac7}
+.links {flex-wrap:wrap;font-size:.87rem;color:var(--green);gap:1.4rem;margin-top:1rem}
+#start,#projects {background:#eaf0e5;border-block:1px solid var(--line)}
+.split,#packages {padding-block:4.2rem}
+.split {grid-template-columns:1fr 1fr;gap:8%}
+.split a {color:var(--green)}
+.block {align-items:flex-start;padding:1.6rem 1.8rem}
+.block code {font-size:.98rem;line-height:1.9}
+.row,li {justify-content:space-between}
+input {border:1px solid #8b9f95;background:white;border-radius:8px;padding:.6rem 1rem;max-width:100%}
+ul {padding:0;margin:2rem 0 0;border-top:1px solid var(--line)}
+li {padding:1.15rem 0;border-bottom:1px solid var(--line)}
+li p {font-size:.94rem;margin:.18rem 0 0}
+strong {font:700 1.15rem var(--mono)}
+small {color:var(--quiet);font-size:.75rem;margin-left:.6rem}
+li button {flex:none;width:19rem}
+footer {padding-block:2.4rem;flex-wrap:wrap;font-size:.9rem}
+footer .logo {margin-right:auto;font-size:1.8rem}
+#notice:not(:empty) {position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);padding:.65rem 1.2rem;border-radius:.6rem;background:var(--ink);color:white}
+@media(max-width:1050px) {
+  .primary code {font-size:.8rem}
+  .hero {grid-template-columns:1.4fr 1fr}
+}
+@media(max-width:850px) {
+  .hero,.split {grid-template-columns:1fr;gap:1.8rem}
+  .hero {max-width:36rem;text-align:center;padding-bottom:2rem}
+  .links {justify-content:center}
+  .intro p {margin-inline:auto}
+  .art {max-width:310px;margin:auto}
+  .split,#packages {padding-block:3rem}
+  li button {width:auto}
+}
+@media(max-width:650px) {
+  header .wrap,nav,footer {gap:1rem;font-size:.84rem}
+  header .wrap {height:68px}
+  nav a:last-child {display:none}
+  .logo {font-size:1.7rem;margin:0;gap:.4rem}
+  .logo img {width:28px;height:28px}
+  h1 {font-size:clamp(2.1rem,10.7vw,3.2rem)}
+  .intro p {font-size:1rem}
+  .eyebrow,.links {font-size:.76rem;gap:.85rem}
+  .copy {padding:.85rem;gap:.5rem}
+  .block code,.copy code {font-size:.8rem}
+  li,.row {align-items:flex-start;flex-direction:column;gap:.85rem}
+  input,li button,footer .logo {width:100%}
+  .art {max-width:255px}
+}
+@media(max-width:380px) {header nav {display:none}}

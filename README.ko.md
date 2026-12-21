@@ -8,7 +8,20 @@
 `jpm`을 실행하면 [tui](https://github.com/jihoop-lang/tui)로 만든
 프로그램 목록이 열립니다. 목록은 오프라인에서도 볼 수 있습니다.
 
-## 시작하기
+## Linux에 설치하기
+
+[jpm 웹사이트](https://jihoop-lang.github.io/jpm/?lang=ko)에서 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인할 수 있습니다. Linux x86-64 또는 ARM64에서 Git, curl, tar, gzip과 GNU coreutils가 필요합니다.
+
+```sh
+curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+jpm install jsh
+jsh
+```
+
+스크립트가 SHA-256을 확인한 뒤 `~/.local/bin/jpm`을 연결합니다. 레지스트리와 빌드 전용 컴파일러가 포함됩니다. 같은 스크립트를 다시 실행해 업데이트하세요. 기존 jpm 관리 설치는 `jpm update jpm`을 사용합니다.
+
+## 소스에서 빌드하기
 
 x86-64 또는 AArch64 리눅스, UTF-8 터미널, Git,
 [jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install)이 필요합니다.
