@@ -58,6 +58,8 @@ JPM_LANG=ko out/jpm
 옆에 있는 Git 저장소에서 고정된 커밋을 가져올 때는 `jpm deps fetch --local libmath ../libmath`을,
 선언한 Git 선택자에 맞춰 잠금 항목을 갱신할 때는 `jpm deps update libmath --local ../libmath`을
 사용합니다. 나머지 Git 의존성은 캐시에 있어야 합니다.
+`jpm deps path libmath`은 다운로드나 잠금 파일 변경 없이 프로젝트 의존성의
+디렉터리를 출력합니다. jpm으로 설치한 사본의 위치는 `jpm path libmath`으로 조회하세요.
 
 ```sh
 jpm init demo
@@ -65,6 +67,7 @@ cd demo
 jpm deps add libmath
 jpm deps
 jpm deps fetch --offline
+jpm deps path libmath
 jpm deps update libmath
 jpm deps remove libmath
 ```

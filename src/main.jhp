@@ -19,6 +19,7 @@ fn usage(fd: i64) -> i64 {
 
   jpm init [DIR]                   Create a Jihoop project
   jpm deps [list]                  Show direct dependencies and locked commits
+  jpm deps path NAME               Print a direct dependency directory offline
   jpm deps add NAME                Add a registry or installed dependency
   jpm deps add NAME path DIR | git URL [branch BRANCH | tag TAG | rev SHA]
   jpm deps remove NAME             Remove a project dependency

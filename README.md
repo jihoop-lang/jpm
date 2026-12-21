@@ -61,6 +61,9 @@ checkouts and file updates. For a sibling Git repository, use
 `jpm deps fetch --local libmath ../libmath` to obtain the pinned commit.
 `jpm deps update libmath --local ../libmath` refreshes the pin using the
 declared Git selector. Other Git dependencies must already be cached.
+`jpm deps path libmath` prints the project dependency's directory without
+downloading files or changing the lock. Use `jpm path libmath` for the copy
+installed under your jpm prefix.
 
 ```sh
 jpm init demo
@@ -68,6 +71,7 @@ cd demo
 jpm deps add libmath
 jpm deps
 jpm deps fetch --offline
+jpm deps path libmath
 jpm deps update libmath
 jpm deps remove libmath
 ```

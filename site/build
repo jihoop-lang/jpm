@@ -7,9 +7,7 @@ compiler=${JIHOOP:-jihoop}
 if [ -z "${JIHOOP:-}" ] && [ -x ../jihoop/out/jihoop ]; then compiler=../jihoop/out/jihoop; fi
 ./dev
 version=$(out/jpm --version | cut -d' ' -f2)
-pin=$(awk -F'"' '/^pin "jihoop" / {print $(NF-1)}' jihoop.lock)
-test "${#pin}" -eq 40
-core=.jihoop/deps/$pin
+core=$("$compiler" path jihoop)
 mkdir -p out/site
 work=$(mktemp -d out/site/build.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
