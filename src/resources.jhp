@@ -110,8 +110,10 @@ fn bundle(m: *Manager, p: *App, stage: *u8, path: *u8) -> bool {
     }
     let folio = p.project != null && equal(p.project, "folio") && equal(p.built, "src/main.jhp") &&
         file_kind(a, file_at(a, root, "runtime/starter")) == DIRECTORY
-    let script = equal(p.built, "compiler/main.jhp") && equal(p.dep.location, org_url(a, "jihoop-script"))
-    let core = equal(p.built, "compiler/main.jhp") && equal(p.dep.location, org_url(a, "jihoop"))
+    let script = equal(p.built, "compiler/main.jhp") && (equal(p.dep.location, org_url(a, "jihoop-script")) ||
+        (!p.dep.git && equal(p.name, "jihoop-script")))
+    let core = equal(p.built, "compiler/main.jhp") && (equal(p.dep.location, org_url(a, "jihoop")) ||
+        (!p.dep.git && equal(p.name, "jihoop")))
     if !folio && !script && !core { return true }
     let dest = file_at(a, stage, "payload")
     if os_mkdir(dest) != 0 || os_mkdir(file_at(a, dest, "bin")) != 0 { return false }

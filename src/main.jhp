@@ -13,10 +13,19 @@ include "store.jhp"
 include "resources.jhp"
 include "build.jhp"
 include "tui.jhp"
+include "project.jhp"
 
 fn usage(fd: i64) -> i64 {
-    put(fd, `jpm · Applications for jihoop and Jihoop Script
+    put(fd, `jpm · Jihoop Project Package Manager
 
+  jpm init [DIR]                   Create a Jihoop project
+  jpm deps [list]                  Show direct dependencies and locked commits
+  jpm deps add NAME                Add a registry or installed dependency
+  jpm deps add NAME path DIR | git URL [branch BRANCH | tag TAG | rev SHA]
+  jpm deps remove NAME             Remove a project dependency
+  jpm deps fetch [--offline]       Resolve and lock project dependencies
+  jpm deps update [NAME]           Refresh project pins
+  jpm doctor                       Check managed commands and library links
   jpm [tui]                        Browse programs in a terminal
   jpm sync                         Refresh the jihoop-lang registry
   jpm search [TEXT]                Search the registry and installed packages
@@ -88,6 +97,9 @@ fn command(argc: i64, argv: **u8) -> i64 {
     if equal(cmd, "--version") { println("jpm 0.1.0"); return 0 }
     if equal(cmd, "--help") || equal(cmd, "-h") { return usage(1) }
     let m = manager(arena(), argv + argc + 1)
+    if equal(cmd, "init") { return manage_packages(m.mem, argc, argv) }
+    if equal(cmd, "deps") { return project_deps(m, argc - 1, argv + 1) }
+    if equal(cmd, "doctor") && argc == 2 { return doctor(m) }
     if equal(cmd, "tui") && argc <= 2 { return browse(m) }
     if equal(cmd, "sync") && argc == 2 {
         println(join(m.mem, "Synced jihoop-lang at ", sync_registry(m)))

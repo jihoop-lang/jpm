@@ -1,0 +1,70 @@
+// Use the same manifest editor, resolver and lock writer as the compiler.
+// The driver expects envp directly after the terminated argv array.
+fn add_package(m: *Manager, name: *u8) -> i64 {
+    if !valid_alias(name) { fail("expected a dependency alias") }
+    var p = registry_item(m, name)
+    if p == null { p = installed(m, name) }
+    if p == null { fail("unknown dependency, specify path DIRECTORY or git URL") }
+    let d = &p.dep
+    if !d.git && file_kind(m.mem, d.location) != DIRECTORY {
+        fail("a path dependency must be a directory")
+    }
+    var n = 5
+    if d.git && d.selector[0] != 0 { n = 7 }
+    var count = 0
+    while m.env[count] != null { count += 1 }
+    let args = alloc(m.mem, (n + count + 2) * size_of(*u8)) as **u8
+    args[0] = "jpm"
+    args[1] = "add"
+    args[2] = name
+    args[3] = if d.git { "git" } else { "path" }
+    args[4] = d.location
+    if n == 7 { args[5] = d.selector; args[6] = d.reference }
+    var i = 0
+    while i < count { args[n + 1 + i] = m.env[i]; i += 1 }
+    return manage_packages(m.mem, n, args)
+}
+
+fn project_deps(m: *Manager, argc: i64, argv: **u8) -> i64 {
+    if argc == 2 && equal(argv[1], "--help") { return usage(1) }
+    if argc == 1 || (argc == 2 && equal(argv[1], "list")) {
+        let pr = project_for(m.mem, m.env, null, true, null)
+        if pr.root == null { fail("no jihoop.jihoop found, use jpm init") }
+        read_lock(pr)
+        var d = pr.root.deps
+        while d != null {
+            print(d.name); print("\t"); print(d.location)
+            if d.git {
+                let pin = find_pin(pr.previous, d.name)
+                print("\t")
+                print(if pin == null || !same_request(pin.dep, d) { "unlocked" } else { pin.commit })
+            }
+            println("")
+            d = d.next
+        }
+        return 0
+    }
+    if argc == 3 && equal(argv[1], "add") { return add_package(m, argv[2]) }
+    if !package_command(argv[1]) || equal(argv[1], "init") { return usage(2) }
+    return manage_packages(m.mem, argc, argv)
+}
+
+fn doctor(m: *Manager) -> i64 {
+    println(join(m.mem, "bin  ", m.bin))
+    var p = applications(m, false)
+    var status = 0
+    while p != null {
+        let dir = app_dir(m, p.name)
+        var ok = false
+        if p.library {
+            let target = linux_link(m.mem, app_source_path(m, p))
+            ok = target != null && equal(target, package_source(m, p)) &&
+                regular_file(m.mem, file_at(m.mem, target, p.built))
+        } else { ok = owned(m, p.name) && valid_program(m.mem, dir) }
+        if !ok { status = 1 }
+        print(if ok { "ok   " } else { "broken   " })
+        println(p.name)
+        p = p.next
+    }
+    return status
+}

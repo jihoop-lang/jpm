@@ -35,6 +35,24 @@ JPM_LANG=ko out/jpm
 | l | 한국어와 영어 전환 |
 | ?, q | 도움말, 종료 |
 
+## 프로젝트 의존성
+
+`jpm init`으로 프로젝트를 만들고 `jpm deps`로 현재 프로젝트의 직접 의존성과 고정된 Git 커밋을 확인하세요. Jihoop 컴파일러와 같은 `jihoop.jihoop`과 `jihoop.lock`을 사용합니다.
+
+```sh
+jpm init demo
+cd demo
+jpm deps add libmath
+jpm deps
+jpm deps fetch --offline
+jpm deps update libmath
+jpm deps remove libmath
+```
+
+`add NAME`은 레지스트리를 먼저 조회하고, 항목이 없으면 설치된 패키지의 원본을 사용합니다. 디렉터리는 `jpm deps add helpers path ../helpers`, Git은 `jpm deps add helpers git URL tag v1`로 지정할 수 있습니다. 첫 Git 다운로드에는 네트워크가 필요합니다. 재현 가능한 빌드를 위해 잠금 파일을 함께 커밋하세요.
+
+`jpm install`, `jpm update`, `jpm remove`는 사용자 계정의 설치를 관리합니다. `jpm doctor`로 관리 중인 실행 파일과 라이브러리 링크를 점검하세요. 로컬 소스에서 설치한 프로그램은 `jpm update 이름 --offline`으로 다시 빌드할 수 있습니다.
+
 ## jihoop-lang 레지스트리
 
 아래 명령으로 GitHub에서 jpm을 설치하면 나중에 `jpm update jpm`으로

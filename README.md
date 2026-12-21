@@ -37,6 +37,24 @@ out/jpm
 | l | Switch between English and Korean |
 | ? or q | Show shortcuts or quit |
 
+## Project dependencies
+
+Create a project with `jpm init`. Run `jpm deps` to see direct dependencies and pinned Git commits. The resolver shares `jihoop.jihoop` and `jihoop.lock` with the compiler.
+
+```sh
+jpm init demo
+cd demo
+jpm deps add libmath
+jpm deps
+jpm deps fetch --offline
+jpm deps update libmath
+jpm deps remove libmath
+```
+
+`add NAME` looks in the registry first, then uses the recorded source of an installed package. Use `jpm deps add helpers path ../helpers` for local sources or `jpm deps add helpers git URL tag v1` for Git. Fetch remote sources once before working offline. Commit the lock file with your manifest.
+
+`jpm install`, `jpm update` and `jpm remove` manage user installations. Run `jpm doctor` to check managed commands and library links. Rebuild from local sources with `jpm update NAME --offline`.
+
 ## The jihoop-lang registry
 
 To install jpm itself from GitHub and keep it up to date with `jpm update jpm`,

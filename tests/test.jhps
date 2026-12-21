@@ -49,6 +49,7 @@ fn cli() {
     check(["install", path, "--offline"])
     let demo = bin + "/demo"
     assert(is_link(demo))
+    assert("ok   demo" in check(["doctor"]))
     assert(check(["run", "demo", "--", "- one"]) == "first\n- one\n")
     assert(command([demo]) == "first\n")
     assert("already installed" in check(["install", path], 1))
@@ -65,6 +66,7 @@ fn cli() {
     let target = command(["readlink", demo]).trim()
     unlink(demo)
     write_text(demo, "keep")
+    check(["doctor"], 1)
     for op in ["remove", "update", "run"] {
         check([op, "demo"], 1)
         assert(read_text(demo) == "keep")
@@ -282,6 +284,38 @@ exec ./jpm
     println("PTY search, paste, cancel, install, update, remove, resize and terminal restoration passed")
 }
 
+fn project_dependencies() {
+    check(["init", "client"])
+    check(["init", "support"])
+    let settings = {k: v for k, v in config.items()}
+    settings.JPM_CATALOG = work + "/local.jpm"
+    write_text("local.jpm", `library "support" path "./support"`)
+    fn deps(args) {
+        let r = run([root + "/out/jpm", "deps"] + args, {"cwd": work + "/client", "env": settings})
+        assert(r.status == 0, r.stderr)
+        r.stdout
+    }
+    deps(["add", "support"])
+    assert("support" in deps(["list"]))
+    deps(["fetch", "--offline"])
+    deps(["remove", "support"])
+    assert(deps([]) == "")
+    let url = "file://" + work.replace("%", "%25").replace(" ", "%20") + "/support"
+    let first = publish("support")
+    write_text("local.jpm", 'library "support" git "' + url + '" branch "main"')
+    deps(["add", "support"])
+    assert(first in deps([]))
+    write_text("support/note", "updated")
+    let second = publish("support")
+    deps(["fetch", "--offline"])
+    assert(first in deps([]))
+    deps(["update", "support"])
+    assert(second in deps([]))
+    deps(["remove", "support"])
+    assert(deps([]) == "")
+    println("Project creation, registry dependencies, offline pins and updates passed")
+}
+project_dependencies()
 cli()
 scripts()
 git_packages()
