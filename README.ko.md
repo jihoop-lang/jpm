@@ -24,10 +24,12 @@ jsh
 ## 소스에서 빌드하기
 
 x86-64 또는 AArch64 리눅스, UTF-8 터미널, Git,
-[jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install)이 필요합니다.
+현재 [jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)에서 빌드한 컴파일러가 필요합니다.
 첫 빌드에서 [잠금 파일](jihoop.lock)에 기록된 의존성 두 개를 받습니다.
 
 ```sh
+git clone https://github.com/jihoop-lang/jihoop.git
+./jihoop/dev
 git clone https://github.com/jihoop-lang/jpm.git
 cd jpm
 ./dev
@@ -52,6 +54,11 @@ JPM_LANG=ko out/jpm
 
 `jpm init`으로 프로젝트를 만들고 `jpm deps`로 현재 프로젝트의 직접 의존성과 고정된 Git 커밋을 확인하세요. Jihoop 컴파일러와 같은 `jihoop.jihoop`과 `jihoop.lock`을 사용합니다.
 
+두 명령줄 도구는 Jihoop의 패키지 파서, 의존성 해석, Git 체크아웃과 파일 갱신 코드를 공유합니다.
+옆에 있는 Git 저장소에서 고정된 커밋을 가져올 때는 `jpm deps fetch --local libmath ../libmath`을,
+선언한 Git 선택자에 맞춰 잠금 항목을 갱신할 때는 `jpm deps update libmath --local ../libmath`을
+사용합니다. 나머지 Git 의존성은 캐시에 있어야 합니다.
+
 ```sh
 jpm init demo
 cd demo
@@ -62,7 +69,7 @@ jpm deps update libmath
 jpm deps remove libmath
 ```
 
-`add NAME`은 레지스트리를 먼저 조회하고, 항목이 없으면 설치된 패키지의 원본을 사용합니다. 디렉터리는 `jpm deps add helpers path ../helpers`, Git은 `jpm deps add helpers git URL tag v1`로 지정할 수 있습니다. 첫 Git 다운로드에는 네트워크가 필요합니다. 재현 가능한 빌드를 위해 잠금 파일을 함께 커밋하세요.
+`add NAME`은 레지스트리를 먼저 조회하고, 항목이 없으면 설치된 패키지의 원본을 사용합니다. 디렉터리는 `jpm deps add helpers path ../helpers`, Git은 `jpm deps add helpers git URL tag v1`로 지정할 수 있습니다. 오프라인으로 작업하기 전에 Git 의존성을 준비하세요. 재현 가능한 빌드를 위해 잠금 파일을 함께 커밋하세요.
 
 `jpm install`, `jpm update`, `jpm remove`는 사용자 계정의 설치를 관리합니다. `jpm doctor`로 관리 중인 실행 파일과 라이브러리 링크를 점검하세요. 로컬 소스에서 설치한 프로그램은 `jpm update 이름 --offline`으로 다시 빌드할 수 있습니다.
 

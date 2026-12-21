@@ -1,3 +1,6 @@
+import libjihoop.numbers { LINUX_NR_SYMLINKAT }
+import std.directory { open_dir, next_file, close_dir }
+
 // Folio and both compilers locate data relative to the real executable.
 // Build their bin/ and resource trees inside the same atomic installation.
 struct FileName {
@@ -7,30 +10,18 @@ struct FileName {
 
 fn directory_names(a: *Arena, dir: *u8) -> *FileName {
     if file_kind(a, dir) != DIRECTORY { fail(join(a, "expected directory ", dir)) }
-    let fd = os_open(dir)
-    if fd < 0 { fail(join(a, "cannot open directory ", dir)) }
-    let data = alloc(a, 8192)
+    let d = open_dir(a, dir)
+    if d.error != 0 { fail(join(a, "cannot open directory ", dir)) }
     var head: *FileName = null
     while true {
-        let n = syscall(LINUX_NR_GETDENTS64, fd, data, 8192)
-        if n == -4 { continue }
-        if n < 0 { fail(join(a, "cannot list directory ", dir)) }
-        if n == 0 { break }
-        var i = 0
-        while i < n {
-            let row = data + i
-            let bytes = row[16] as i64 + 256 * (row[17] as i64)
-            if bytes < 20 || i + bytes > n { fail("invalid directory entry") }
-            i += bytes
-            let name = row + 19
-            if equal(name, ".") || equal(name, "..") { continue }
-            let entry = alloc(a, size_of(FileName)) as *FileName
-            entry.name = substring(a, name, length(name))
-            entry.next = head
-            head = entry
-        }
+        let name = next_file(d)
+        if name == null { break }
+        let entry = alloc_one(FileName, a)
+        entry.name = substring(a, name, length(name))
+        entry.next = head
+        head = entry
     }
-    os_close(fd)
+    if close_dir(d) != 0 { fail(join(a, "cannot list directory ", dir)) }
     return head
 }
 
@@ -79,8 +70,7 @@ fn remove_payload(a: *Arena, dir: *u8, depth: i64) -> bool {
 }
 
 fn symlink(src: *u8, dst: *u8) -> bool {
-    let nr = if HOST_TARGET == X86_64 { 266 } else { 36 }
-    return syscall(nr, src, -100, dst) == 0
+    return syscall(LINUX_NR_SYMLINKAT, src, -100, dst) == 0
 }
 
 fn bundled_program(a: *Arena, dir: *u8) -> bool {

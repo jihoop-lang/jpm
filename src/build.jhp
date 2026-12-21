@@ -5,10 +5,8 @@ fn checkout(m: *Manager, p: *App) -> *u8 {
     let d = &p.dep
     let cache = file_at(a, m.home, "sources")
     make_dir(a, cache)
-    let env = git_environment(a, m.env)
-    var ref: *u8 = "HEAD"
-    if equal(d.selector, "branch") { ref = join(a, "refs/heads/", d.reference) }
-    if equal(d.selector, "tag") { ref = join(a, "refs/tags/", d.reference) }
+    let env = git_environment(a, m.env, false)
+    let ref = requested_ref(a, d)
     var id = p.commit
     if equal(d.selector, "rev") { id = d.reference }
     else if !m.offline { id = remote_id(a, env, cache, d.location, ref) }
@@ -19,16 +17,7 @@ fn checkout(m: *Manager, p: *App) -> *u8 {
     let dir = file_at(a, cache, id)
     if file_kind(a, dir) == 0 {
         if m.offline { fail("Git revision unavailable offline") }
-        let stage = output_name(a, file_at(a, cache, "fetch"))
-        if os_mkdir(stage) != 0 { fail("cannot prepare Git checkout") }
-        let ok = git_command(a, env, stage, "init", d.location, id) &&
-            git_command(a, env, stage, "fetch", d.location, id) &&
-            git_command(a, env, stage, "checkout", d.location, id)
-        let head = checkout_id(a, stage)
-        if !ok || head == null || !equal(id, head) || os_rename(stage, dir) != 0 {
-            discard_stage(a, env, stage)
-            fail("Git checkout failed")
-        }
+        if !checkout_git(a, env, cache, d.location, id, id) { fail("Git checkout failed") }
     }
     if file_kind(a, dir) != DIRECTORY { fail("invalid Git cache") }
     let head = checkout_id(a, dir)
@@ -40,15 +29,15 @@ fn checkout(m: *Manager, p: *App) -> *u8 {
 fn source_app(m: *Manager, value: *u8) -> *App {
     let a = m.mem
     if !plain_text(value) { fail("invalid source") }
-    let p = alloc(a, size_of(App)) as *App
-    if starts_with(value, "https://") || starts_with(value, "file:///") {
+    let p = alloc_one(App, a)
+    if has_prefix(value, "https://") || has_prefix(value, "file:///") {
         if !git_location(value) { fail("invalid Git URL") }
         p.dep.git = true
         p.dep.location = value
         p.dep.selector = ""
         p.dep.reference = ""
     } else {
-        if package_name(value) || starts_with(value, "jihoop-lang/") {
+        if package_name(value) || has_prefix(value, "jihoop-lang/") {
             let item = registry_item(m, value)
             if item != null { return item }
             if file_kind(a, value) == 0 { fail(join(a, "unknown package: ", value)) }
@@ -58,12 +47,6 @@ fn source_app(m: *Manager, value: *u8) -> *App {
         p.dep.location = file_at(a, here, value)
     }
     return p
-}
-
-fn basename(path: *u8) -> *u8 {
-    var i = length(path)
-    while i > 0 && path[i - 1] != '/' { i -= 1 }
-    return path + i
 }
 
 fn package_source(m: *Manager, p: *App) -> *u8 {
@@ -98,19 +81,19 @@ fn resolve_app(m: *Manager, p: *App) -> *u8 {
     } else {
         if p.library { fail("a library needs a directory") }
         if p.entry != null { fail("--entry needs a project directory or Git URL") }
-        p.built = basename(path)
+        p.built = final_component(path)
         let parent = project_directory(a, dir_name(a, path))
         if parent == null { fail(join(a, "cannot open source directory for ", path)) }
         path = file_at(a, parent, p.built)
         p.dep.location = path
     }
     if !plain_text(p.dep.location) { fail("invalid source path") }
-    if p.library && !ends_with(path, ".jhp") { fail("expected a .jhp library entry") }
-    let script = ends_with(path, ".jhps")
-    if !script && !ends_with(path, ".jhp") { fail("expected a .jhp or .jhps source") }
+    if p.library && !has_suffix(path, ".jhp") { fail("expected a .jhp library entry") }
+    let script = has_suffix(path, ".jhps")
+    if !script && !has_suffix(path, ".jhp") { fail("expected a .jhp or .jhps source") }
     if !regular_file(a, path) { fail(join(a, "source not found: ", path)) }
     if p.name == null {
-        let file = basename(path)
+        let file = final_component(path)
         p.name = substring(a, file, length(file) - if script { 5 } else { 4 })
     }
     if !package_name(p.name) { fail("invalid command name, use --name NAME") }
@@ -125,7 +108,7 @@ fn build_app(m: *Manager, p: *App, path: *u8, output: *u8) -> bool {
     var search = linux_env(m.env, "PATH=")
     var exe = tool
     if override != null {
-        exe = basename(override)
+        exe = final_component(override)
         if exe != override { search = dir_name(a, override) }
     } else {
         let self = linux_link(a, "/proc/self/exe")
@@ -137,7 +120,7 @@ fn build_app(m: *Manager, p: *App, path: *u8, output: *u8) -> bool {
     if override == null && owned(m, tool) && installed(m, tool) != null {
         search = if search == null { m.bin } else { join(a, m.bin, join(a, ":", search)) }
     }
-    let args = alloc(a, 8 * size_of(*u8)) as **u8
+    let args = alloc_array(*u8, a, 8)
     args[0] = exe
     args[1] = "build"
     args[2] = "-O3"

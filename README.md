@@ -26,10 +26,12 @@ The installer checks SHA-256 and links `~/.local/bin/jpm`. It includes a registr
 ## Build from source
 
 Use Linux x86-64 or AArch64 with procfs, Git, a UTF-8 terminal and
-[jihoop 0.9.0](https://jihoop-lang.github.io/jihoop/#install).
+a current [jihoop source build](https://github.com/jihoop-lang/jihoop).
 The first build downloads the two dependencies pinned in [jihoop.lock](jihoop.lock).
 
 ```sh
+git clone https://github.com/jihoop-lang/jihoop.git
+./jihoop/dev
 git clone https://github.com/jihoop-lang/jpm.git
 cd jpm
 ./dev
@@ -53,6 +55,12 @@ out/jpm
 ## Project dependencies
 
 Create a project with `jpm init`. Run `jpm deps` to see direct dependencies and pinned Git commits. The resolver shares `jihoop.jihoop` and `jihoop.lock` with the compiler.
+
+Both CLIs use Jihoop's package frontend for parsing, resolution, Git
+checkouts and file updates. For a sibling Git repository, use
+`jpm deps fetch --local libmath ../libmath` to obtain the pinned commit.
+`jpm deps update libmath --local ../libmath` refreshes the pin using the
+declared Git selector. Other Git dependencies must already be cached.
 
 ```sh
 jpm init demo

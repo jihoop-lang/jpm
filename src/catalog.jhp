@@ -30,7 +30,7 @@ fn fail(msg: *u8) {
 }
 
 fn manager(a: *Arena, env: **u8) -> *Manager {
-    let m = alloc(a, size_of(Manager)) as *Manager
+    let m = alloc_one(Manager, a)
     m.mem = a
     m.env = env
     var prefix = linux_env(env, "JPM_PREFIX=")
@@ -47,13 +47,8 @@ fn manager(a: *Arena, env: **u8) -> *Manager {
     if lang == null { lang = linux_env(env, "LC_ALL=") }
     if lang == null { lang = linux_env(env, "LC_MESSAGES=") }
     if lang == null { lang = linux_env(env, "LANG=") }
-    m.ko = lang != null && starts_with(lang, "ko")
+    m.ko = lang != null && has_prefix(lang, "ko")
     return m
-}
-
-fn ends_with(s: *u8, suffix: *u8) -> bool {
-    let i = length(s) - length(suffix)
-    return i >= 0 && equal(s + i, suffix)
 }
 
 fn app_kind(p: *App) -> *u8 {
@@ -61,7 +56,7 @@ fn app_kind(p: *App) -> *u8 {
     var entry = p.built
     if entry == null { entry = p.entry }
     if entry == null { entry = p.dep.location }
-    if ends_with(entry, ".jhps") { return "jihoop-script" }
+    if has_suffix(entry, ".jhps") { return "jihoop-script" }
     return "jihoop"
 }
 
@@ -69,12 +64,6 @@ fn app_version(a: *Arena, p: *App) -> *u8 {
     if p.version != null { return p.version }
     if p.commit != null { return substring(a, p.commit, 8) }
     return if p.built == null { "—" } else { "local" }
-}
-
-fn before(s: *u8, t: *u8) -> bool {
-    var i = 0
-    while s[i] != 0 && s[i] == t[i] { i += 1 }
-    return s[i] < t[i]
 }
 
 fn find_app(head: *App, name: *u8) -> *App {
@@ -85,19 +74,19 @@ fn find_app(head: *App, name: *u8) -> *App {
 
 fn add_app(head: **App, p: *App) {
     var at = head
-    while *at != null && before((*at).name, p.name) { at = &(*at).next }
+    while *at != null && compare((*at).name, p.name) < 0 { at = &(*at).next }
     if *at != null && equal((*at).name, p.name) { fail("duplicate application name") }
     p.next = *at
     *at = p
 }
 
 fn read_app(r: *Reader, dir: *u8) -> *App {
-    let p = alloc(r.mem, size_of(App)) as *App
-    p.library = spelled(r.tok, "library")
+    let p = alloc_one(App, r.mem)
+    p.library = token_spelling(r.tok, "library")
     require_word(r, if p.library { "library" } else { "app" })
     p.name = read_string(r)
     if !package_name(p.name) { error(r.tok, "invalid command name") }
-    if spelled(r.tok, "path") {
+    if token_spelling(r.tok, "path") {
         read_next(r)
         p.dep.location = file_at(r.mem, dir, read_string(r))
     } else {
@@ -105,19 +94,14 @@ fn read_app(r: *Reader, dir: *u8) -> *App {
         read_git(r, &p.dep)
         if p.dep.location[0] == '.' { p.dep.location = file_at(r.mem, dir, p.dep.location) }
     }
-    if spelled(r.tok, "entry") {
+    if token_spelling(r.tok, "entry") {
         read_next(r)
         p.entry = read_string(r)
         if !package_file(p.entry) { error(r.tok, "entry must stay inside the project") }
     }
-    if spelled(r.tok, "about") { read_next(r); p.about = read_string(r) }
-    if spelled(r.tok, "ko") { read_next(r); p.ko = read_string(r) }
+    if token_spelling(r.tok, "about") { read_next(r); p.about = read_string(r) }
+    if token_spelling(r.tok, "ko") { read_next(r); p.ko = read_string(r) }
     return p
-}
-
-fn folded(ch: u8) -> u8 {
-    if ch >= 'A' && ch <= 'Z' { return (ch + 32) as u8 }
-    return ch
 }
 
 fn contains_text(s: *u8, q: *u8) -> bool {
@@ -125,7 +109,7 @@ fn contains_text(s: *u8, q: *u8) -> bool {
     var i = 0
     while s[i] != 0 {
         var j = 0
-        while q[j] != 0 && folded(q[j]) == folded(s[i + j]) { j += 1 }
+        while q[j] != 0 && ascii_lower(q[j]) == ascii_lower(s[i + j]) { j += 1 }
         if q[j] == 0 { return true }
         i += 1
     }
@@ -139,22 +123,20 @@ fn matches(p: *App, q: *u8) -> bool {
 
 fn field(b: *Buffer, key: *u8, value: *u8) {
     if value == null || value[0] == 0 { return }
-    append_text(b, key)
+    append_string(b, key)
     quote_string(b, value)
 }
 
 fn receipt(a: *Arena, p: *App) -> *Buffer {
     let b = buffer(a)
     field(b, if p.library { "library " } else { "app " }, p.name)
-    let d = &p.dep
-    field(b, if d.git { " git " } else { " path " }, d.location)
-    if d.git && d.selector[0] != 0 { field(b, join(a, " ", join(a, d.selector, " ")), d.reference) }
+    write_dependency(b, &p.dep)
     field(b, " entry ", p.entry)
     field(b, " about ", p.about)
     field(b, " ko ", p.ko)
     field(b, "\nbuilt ", p.built)
     field(b, " version ", p.version)
     field(b, " commit ", p.commit)
-    push(b, 10)
+    push(b, '\n')
     return b
 }

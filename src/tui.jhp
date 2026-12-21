@@ -1,4 +1,4 @@
-import libjihoop.numbers { LINUX_NR_KILL }
+import libjihoop.numbers { LINUX_NR_KILL, LINUX_NR_SETPGID }
 include "view.jhp"
 
 const BROWSE: i64 = 0
@@ -58,7 +58,7 @@ fn load_view(v: *View, focus: *u8) {
         v.total += 1
         p = p.next
     }
-    v.rows = alloc(a, v.total * size_of(*App)) as **App
+    v.rows = alloc_array(*App, a, v.total)
     refilter(v)
     var i = 0
     while focus != null && i < v.size {
@@ -91,19 +91,17 @@ fn draw_help(f: *ui.Frame, m: *Manager) {
 // Keep compiler diagnostics off the raw terminal. The worker shares exactly
 // the CLI transaction and wakes the event loop through a pipe.
 fn begin_job(v: *View, term: *ui.Session) {
-    let pipe2 = if HOST_TARGET == X86_64 { 293 } else { 59 }
-    let setpgid = if HOST_TARGET == X86_64 { 109 } else { 154 }
-    var pair = 0
+    var pair = zeroed(Pipe)
     v.mode = BROWSE
     v.failed = true
     v.notice = tr(v.m, "Cannot start worker", "작업을 시작할 수 없습니다")
-    if syscall(pipe2, &pair, 0x80000) != 0 { return }
-    let input = pair & 0xffffffff
-    let output = pair >> 32
+    if os_pipe(&pair) != 0 { return }
+    let input = pair.read_fd
+    let output = pair.write_fd
     let pid = os_fork()
     if pid == 0 {
         os_close(input)
-        if syscall(setpgid, 0, 0) != 0 || ui.restore_signals(term) != 0 { exit(1) }
+        if syscall(LINUX_NR_SETPGID, 0, 0) != 0 || ui.restore_signals(term) != 0 { exit(1) }
         let empty = os_open("/dev/null")
         if empty < 0 || os_dup(empty, 0) < 0 || os_dup(output, 1) < 0 || os_dup(output, 2) < 0 { exit(1) }
         os_close(empty)
@@ -123,7 +121,7 @@ fn begin_job(v: *View, term: *ui.Session) {
     }
     os_close(output)
     if pid < 0 { os_close(input); return }
-    syscall(setpgid, pid, pid)
+    syscall(LINUX_NR_SETPGID, pid, pid)
     v.pid = pid
     v.pipe = input
     v.used = 0
@@ -253,7 +251,7 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
 
 fn browse(m: *Manager) -> i64 {
     let a = m.mem
-    let v = alloc(a, size_of(View)) as *View
+    let v = alloc_one(View, a)
     v.m = m
     v.query = alloc(a, LIMIT + 1)
     v.input = alloc(a, LIMIT + 1)

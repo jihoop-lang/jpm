@@ -25,11 +25,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop
-          ref: ab5fba7433a71079afdba776ef33422f8f03f7e3
+          ref: f9559ad92ba382c94aa1f758174f1235699bce53
           path: out/jihoop
           persist-credentials: false
       - name: Build the pinned compiler
         run: ./out/jihoop/dev
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jihoop-lang/jihoop-script
+          ref: e09546297f9168b02be1bed9a4a57d9caff7797f
+          path: out/jihoop-script
+          persist-credentials: false
+      - name: Build Jihoop Script and test packages, rollback and terminal behavior
+        run: |
+          (cd out/jihoop-script/compiler && "$JIHOOP" fetch --local jihoop ../../jihoop)
+          ./out/jihoop-script/dev
+          JIHOOP_SCRIPT="$PWD/out/jihoop-script/out/jihoop-script" ./dev test
       - name: Build the website and Linux archives
         run: ./site/build
       - name: Test the installer and the bundled compiler

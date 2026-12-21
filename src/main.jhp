@@ -1,12 +1,11 @@
 import libjihoop.platform *
-import libjihoop.crt { libjihoop_start, libjihoop_x86_64, libjihoop_aarch64 }
 import std.arena *
 import std.bytes *
 import std.io *
 import tui as ui
 
 // Use the same manifest grammar, path rules and Git transport as jihoop.
-include "@jihoop/compiler/driver.jhp"
+include "@jihoop/compiler/pkg/api.jhp"
 include "catalog.jhp"
 include "registry.jhp"
 include "store.jhp"
@@ -23,8 +22,8 @@ fn usage(fd: i64) -> i64 {
   jpm deps add NAME                Add a registry or installed dependency
   jpm deps add NAME path DIR | git URL [branch BRANCH | tag TAG | rev SHA]
   jpm deps remove NAME             Remove a project dependency
-  jpm deps fetch [--offline]       Resolve and lock project dependencies
-  jpm deps update [NAME]           Refresh project pins
+  jpm deps fetch [--offline | --local NAME DIR ...]
+  jpm deps update [NAME [--local DIR]]
   jpm doctor                       Check managed commands and library links
   jpm [tui]                        Browse programs in a terminal
   jpm sync                         Refresh the jihoop-lang registry
@@ -97,7 +96,7 @@ fn command(argc: i64, argv: **u8) -> i64 {
     if equal(cmd, "--version") { println("jpm 0.1.0"); return 0 }
     if equal(cmd, "--help") || equal(cmd, "-h") { return usage(1) }
     let m = manager(arena(), argv + argc + 1)
-    if equal(cmd, "init") { return manage_packages(m.mem, argc, argv) }
+    if equal(cmd, "init") { return manage_packages(m.mem, m.env, argc, argv) }
     if equal(cmd, "deps") { return project_deps(m, argc - 1, argv + 1) }
     if equal(cmd, "doctor") && argc == 2 { return doctor(m) }
     if equal(cmd, "tui") && argc <= 2 { return browse(m) }
@@ -131,7 +130,7 @@ fn command(argc: i64, argv: **u8) -> i64 {
         if package_name(argv[2]) { p = installed(m, argv[2]) }
         if p == null { p = registry_item(m, argv[2]) }
         if p == null { fail("unknown package") }
-        if starts_with(argv[2], "jihoop-lang/") {
+        if has_prefix(argv[2], "jihoop-lang/") {
             let current = installed(m, p.name)
             if current != null && equal(current.dep.location, p.dep.location) { p = current }
         }

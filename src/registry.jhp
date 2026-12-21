@@ -8,7 +8,7 @@ fn org_url(a: *Arena, repo: *u8) -> *u8 {
 fn org_package(a: *Arena, p: *App) -> bool {
     let root = "https://github.com/jihoop-lang/"
     let url = p.dep.location
-    if !p.dep.git || !starts_with(url, root) || !ends_with(url, ".git") { return false }
+    if !p.dep.git || !has_prefix(url, root) || !has_suffix(url, ".git") { return false }
     let name = url + length(root)
     return package_name(substring(a, name, length(name) - 4))
 }
@@ -38,7 +38,7 @@ fn official_catalog(m: *Manager) -> *App {
         let dir = dir_name(a, exe)
         // Checkout builds live in out/. A managed jpm carries its own copy.
         file = file_at(a, dir, "registry.jpm")
-        if !regular_file(a, file) && equal(basename(dir), "out") {
+        if !regular_file(a, file) && equal(final_component(dir), "out") {
             file = file_at(a, dir_name(a, dir), "registry.jpm")
         }
         if !regular_file(a, file) { fail("missing registry.jpm, run jpm sync") }
@@ -61,7 +61,7 @@ fn catalog(m: *Manager) -> *App {
 
 fn registry_item(m: *Manager, value: *u8) -> *App {
     let scope = "jihoop-lang/"
-    let scoped = starts_with(value, scope)
+    let scoped = has_prefix(value, scope)
     let name = if scoped { value + length(scope) } else { value }
     if !package_name(name) {
         if scoped { fail("expected jihoop-lang/NAME") }
@@ -72,7 +72,7 @@ fn registry_item(m: *Manager, value: *u8) -> *App {
     if known != null { return known }
     // Explicit organization names work for new repositories before they
     // appear in the index. Never treat an arbitrary owner as the registry.
-    let p = alloc(m.mem, size_of(App)) as *App
+    let p = alloc_one(App, m.mem)
     p.name = name
     p.dep.git = true
     p.dep.location = org_url(m.mem, name)

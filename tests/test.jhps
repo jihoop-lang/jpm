@@ -1,5 +1,6 @@
 // Offline CLI, Git registry and terminal tests in a disposable working directory.
-import "@tui/testing/terminal.jhps" { session, until, send }
+import "@std/testing.jhps" { run_checked }
+import "@tui/testing/terminal.jhps" { session, frame_reader, send }
 import "@tui/testing/pty.jhp" { modes, resize, send_signal }
 let root = args[0]
 let work = cwd()
@@ -11,8 +12,7 @@ config.LC_ALL = "C"
 config.pop("JPM_CATALOG", null)
 config.pop("JPM_LANG", null)
 fn command(argv, settings = config, code = 0) {
-    let r = run(argv, {"env": settings, "timeout_ms": 15000})
-    assert(r.status == code, "{argv} returned {r.status}: {r.stdout} {r.stderr}")
+    let r = run_checked(argv, {"env": settings, "timeout_ms": 15000}, code)
     if code == 0 { r.stdout } else { r.stderr }
 }
 fn check(argv, code = 0, settings = config) {
@@ -161,7 +161,7 @@ done
 exec "$TEST_GIT" "$@"
 `)
     command(["chmod", "700", org + "/git"])
-    let names = [row.split("\t")[0] for row in jpm(["search"]).trim().split("\n")]
+    let names = [row.split_once("\t")[0] for row in jpm(["search"]).trim().split("\n")]
     for name in ["folio", "jihoop", "jihoop-script", "jpm", "libmath", "tui", "jsh"] { assert(name in names, name) }
     for name in names { assert("https://github.com/jihoop-lang/" in jpm(["info", name])) }
     let index = org + "/jpm.git"
@@ -238,35 +238,36 @@ fn resources() {
 }
 
 fn interact(fd, slave, pid, writer) {
-    until(fd, b"Books")
+    let until = frame_reader(fd)
+    until(b"Books")
     assert((modes(slave, 1) & (2 << 32)) == 0)
     send(fd, b"/\x1b[200~도서\x1b[201~\r\r")
-    until(fd, b"Install  book")
+    until(b"Install  book")
     send(fd, b"n")
-    until(fd, b"Enter  Install")
+    until(b"Enter  Install")
     assert(!exists(bin + "/book"))
     send(fd, b"\ry")
-    until(fd, b"Installed book")
+    until(b"Installed book")
     assert(check(["run", "book"]) == "화면\n")
     project("shelf", "changed")
     send(fd, b"uy")
-    until(fd, b"Updated book")
+    until(b"Updated book")
     assert(check(["run", "book"]) == "changed\n")
     send(fd, b"ry")
-    until(fd, b"Removed book")
+    until(b"Removed book")
     assert(!is_link(bin + "/book"))
     send(fd, b"asimple.jhp\ry")
-    until(fd, b"Installed simple")
+    until(b"Installed simple")
     send(fd, b"ry")
-    until(fd, b"Removed simple")
+    until(b"Removed simple")
     send(fd, b"l")
-    until(fd, b"프로그램")
+    until(b"프로그램")
     assert(resize(slave, 30, 9) == 0 && send_signal(pid, 28) == 0)
-    until(fd, b"36 × 13")
+    until(b"36 × 13")
     assert(resize(slave, 45, 15) == 0 && send_signal(pid, 28) == 0)
-    until(fd, b"프로그램")
+    until(b"프로그램")
     assert(send_signal(pid, 15) == 0)
-    until(fd, b"\x1b[?1049l")
+    until(b"\x1b[?1049l")
 }
 fn terminal() {
     project("shelf", "화면")
@@ -287,33 +288,67 @@ exec ./jpm
 fn project_dependencies() {
     check(["init", "client"])
     check(["init", "support"])
+    mkdir("direct")
+    let manifest = "client/jihoop.jihoop"
+    let initial = read_text(manifest).replace("\n", "\r\n")
+    write_text(manifest, initial)
+    write_text("direct/jihoop.jihoop", initial)
     let settings = {k: v for k, v in config.items()}
     settings.JPM_CATALOG = work + "/local.jpm"
-    write_text("local.jpm", `library "support" path "./support"`)
-    fn deps(args) {
-        let r = run([root + "/out/jpm", "deps"] + args, {"cwd": work + "/client", "env": settings})
-        assert(r.status == 0, r.stderr)
-        r.stdout
+    let name = '한 글 "quoted" \\ path'
+    check(["init", name])
+    write_text("local.jpm", 'library "support" path ' + json_stringify(name))
+    fn deps(args, status=0) {
+        let opts = {"cwd": work + "/client", "env": settings, "timeout_ms": 15000}
+        let r = run_checked([root + "/out/jpm", "deps"] + args, opts, status)
+        if status == 0 { r.stdout } else { r.stderr }
+    }
+    fn files(dir) {
+        let lock = dir + "/jihoop.lock"
+        [read_bytes(dir + "/jihoop.jihoop"), if is_file(lock) { read_bytes(lock) } else { null }]
+    }
+    fn compare(args) {
+        run_checked([config.JIHOOP] + args, {"cwd": work + "/direct", "env": settings, "timeout_ms": 15000})
+        assert(files("client") == files("direct"), args)
     }
     deps(["add", "support"])
+    compare(["add", "support", "path", work + "/" + name])
+    assert(read_text(manifest).ends_with("\r\n"))
+    assert("duplicate dependency" in deps(["add", "support"], 1))
+    assert(files("client") == files("direct"))
     assert("support" in deps(["list"]))
     deps(["fetch", "--offline"])
     deps(["remove", "support"])
+    compare(["remove", "support"])
+    assert(read_text(manifest) == initial)
     assert(deps([]) == "")
     let url = "file://" + work.replace("%", "%25").replace(" ", "%20") + "/support"
     let first = publish("support")
     write_text("local.jpm", 'library "support" git "' + url + '" branch "main"')
     deps(["add", "support"])
+    compare(["add", "support", "git", url, "branch", "main"])
     assert(first in deps([]))
+    write_text("local.jpm", 'library "missing" git "' + url + '" branch "does-not-exist"')
+    deps(["add", "missing"], 1)
+    assert(files("client") == files("direct"))
     write_text("support/note", "updated")
     let second = publish("support")
     deps(["fetch", "--offline"])
     assert(first in deps([]))
     deps(["update", "support"])
+    compare(["update", "support"])
     assert(second in deps([]))
+    command(["mv", "client/.jihoop", "client/saved"])
+    deps(["fetch", "--local", "support", "../support"])
+    compare(["fetch", "--offline"])
+    write_text("support/note", "local")
+    let third = publish("support")
+    deps(["update", "support", "--local", "../support"])
+    compare(["update", "support", "--local", "../support"])
+    assert(third in deps([]))
     deps(["remove", "support"])
     assert(deps([]) == "")
-    println("Project creation, registry dependencies, offline pins and updates passed")
+    println("Project edits match jihoop, including quoting, offline pins, updates and failed resolution")
 }
 project_dependencies()
 cli()
