@@ -3,9 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 dist=$PWD/out/site/dist
 (cd "$dist/downloads" && sha256sum -c SHA256SUMS)
-work=$(mktemp -d "$PWD/out/site-test.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
-trap 'exit 1' HUP INT TERM
+work=$JBUILD_TMP
 unset JPM_CATALOG JPM_PREFIX JIHOOP JIHOOP_LIB JIHOOP_SCRIPT
 export HOME="$work/home" PATH="$work/tools:/usr/bin:/bin" DIST="$dist"
 mkdir -p "$HOME" "$work/tools"
@@ -39,6 +37,7 @@ export PATH="$HOME/.local/bin:$PATH"
 sh "$dist/install.sh"
 test ! -e "$HOME/.local/bin/jihoop"
 jpm search | grep '^jsh'
+jpm search | grep '^jbuild'
 jpm --version
 cd "$work"
 jpm init sample

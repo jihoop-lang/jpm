@@ -29,10 +29,12 @@ x86-64 또는 AArch64 리눅스, UTF-8 터미널, Git,
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
-./jihoop/dev
+git clone https://github.com/jihoop-lang/jbuild.git
+./jbuild/bootstrap
+export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jpm.git
 cd jpm
-./dev
+jbuild build
 JPM_LANG=ko out/jpm
 ```
 
@@ -166,7 +168,7 @@ HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다
   한 번에 교체합니다. 삭제해도 원본과 `share/jpm/sources/`의 Git 캐시는 남습니다.
   소스 라이브러리가 이 캐시를 사용하므로 내용을 그대로 유지하세요.
 - `JIHOOP`, `JIHOOP_SCRIPT`로 컴파일러를 지정할 수 있습니다. 기본적으로
-  jpm이 관리하는 컴파일러, jpm 실행 파일 옆, PATH 순으로 찾습니다. `./dev`는 같은 상위 폴더에 있는
+  jpm이 관리하는 컴파일러, jpm 실행 파일 옆, PATH 순으로 찾습니다. `jbuild build`는 같은 상위 폴더에 있는
   두 컴파일러의 빌드도 인식합니다.
 - `JPM_LANG=ko` 또는 `JPM_LANG=en`으로 첫 화면의 언어를 선택합니다.
 - `JPM_CATALOG`에 로컬 파일을 지정하면 기본 목록을 대체합니다.
@@ -179,7 +181,11 @@ app "palette" git "https://github.com/jihoop-lang/tui.git" branch "main"
 library "helpers" path "./helpers" entry "mod.jhp"
 ```
 
-Jihoop Script로 `./dev test`를 실행하면 임시 설치 경로에서 명령줄과 로컬 Git,
+[테스트 계획](build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
+`jbuild test --show install/rollback`로 준비 과정과 기대 결과를 읽은 뒤
+`jbuild test install/rollback`로 한 항목을, `jbuild test install`로 묶음을 실행하세요.
+
+Jihoop Script로 `jbuild test`를 실행하면 임시 설치 경로에서 명령줄과 로컬 Git,
 패키지 업데이트를 검사합니다. 터미널 테스트에는 tui의 [공용 PTY 도구](https://github.com/jihoop-lang/tui/tree/main/testing)를 사용합니다.
 
 [Apache 2.0 라이선스](LICENSE)

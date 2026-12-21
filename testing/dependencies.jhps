@@ -1,0 +1,29 @@
+import "client.jhps" { work, root, check, config }
+import "@std/testing.jhps" { run_checked }
+
+check(["init", "client"])
+check(["init", "support"])
+mkdir(work + "/direct")
+pub let manifest = work + "/client/jihoop.jihoop"
+pub let initial = read_text(manifest).replace("\n", "\r\n")
+write_text(manifest, initial)
+write_text(work + "/direct/jihoop.jihoop", initial)
+let settings = {k: v for k, v in config.items()}
+settings.JPM_CATALOG = work + "/local.jpm"
+pub let name = '한 글 "quoted" \\ path'
+check(["init", name])
+write_text(work + "/local.jpm", 'library "support" path ' + json_stringify(name))
+pub fn deps(args, status=0) {
+    let opts = {"cwd": work + "/client", "env": settings, "timeout_ms": 15000}
+    let r = run_checked([root + "/out/jpm", "deps"] + args, opts, status)
+    if status == 0 { r.stdout } else { r.stderr }
+}
+pub fn files(name) {
+    let dir = work + "/" + name
+    let lock = dir + "/jihoop.lock"
+    [read_bytes(dir + "/jihoop.jihoop"), if is_file(lock) { read_bytes(lock) } else { null }]
+}
+pub fn compare(args) {
+    run_checked([config.JIHOOP] + args, {"cwd": work + "/direct", "env": settings, "timeout_ms": 15000})
+    assert(files("client") == files("direct"), args)
+}

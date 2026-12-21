@@ -3,9 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 export LC_ALL=C
 umask 022
-compiler=${JIHOOP:-jihoop}
-if [ -z "${JIHOOP:-}" ] && [ -x ../jihoop/out/jihoop ]; then compiler=../jihoop/out/jihoop; fi
-./dev
+if [ -z "${JBUILD:-}" ]; then exec jbuild build site; fi
+compiler=${JIHOOP:?use jbuild build site}
 version=$(out/jpm --version | cut -d' ' -f2)
 core=$("$compiler" path jihoop)
 mkdir -p out/site

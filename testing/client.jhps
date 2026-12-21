@@ -1,0 +1,57 @@
+// Offline CLI, Git registry and terminal tests in a disposable working directory.
+import "@std/testing.jhps" { run_checked }
+pub let root = env("JBUILD_ROOT")
+pub let work = env("JBUILD_TMP")
+pub let prefix = work + "/prefix"
+pub let bin = prefix + "/bin"
+pub let config = env()
+config.JPM_PREFIX = prefix
+config.LC_ALL = "C"
+config.pop("JPM_CATALOG", null)
+config.pop("JPM_LANG", null)
+pub fn command(argv, settings = config, code = 0) {
+    let r = run_checked(argv, {"cwd": work, "env": settings, "timeout_ms": 15000}, code)
+    if code == 0 { r.stdout } else { r.stderr }
+}
+pub fn check(argv, code = 0, settings = config) {
+    command([root + "/out/jpm"] + argv, settings, code)
+}
+pub fn project(folder, text = "first", version = "1") {
+    if !exists(folder) { mkdir(folder) }
+    write_text(folder + "/jihoop.jihoop", `// app with nonstandard entry
+package "demo" { version "VERSION"; entry "app.jhp"; }
+`.replace("VERSION", version))
+    write_text(folder + "/app.jhp", `import std.io
+fn main(argc: i64, argv: **u8) {
+    io.println("TEXT")
+    if argc > 1 { io.println(argv[1]) }
+}
+`.replace("TEXT", text))
+}
+pub fn offline(settings) {
+    let copy = {k: v for k, v in settings.items()}
+    copy.PATH = ""
+    copy
+}
+pub fn git(repo, ...argv) {
+    command(["git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+             "-c", "commit.gpgSign=false", "-c", "core.hooksPath=/dev/null"] + argv).trim()
+}
+pub fn publish(repo) {
+    if !exists(repo + "/.git") { git(repo, "init", "-q", "-b", "main") }
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "fixture")
+    git(repo, "rev-parse", "HEAD")
+}
+
+pub fn installed() {
+    let path = work + "/공백 $(false)"
+    project(path)
+    check(["install", path, "--offline"])
+    path
+}
+
+pub fn standalone() {
+    command(["mkdir", "-p", bin])
+    write_text(work + "/simple.jhp", `fn main() -> i64 { 42 }`)
+}

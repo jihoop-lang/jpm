@@ -1,0 +1,36 @@
+build {
+    exec "${jihoop}" "build" "-O3"
+    // Let a checkout install apps without changing PATH or replacing user links.
+    exec "sh" "-eu" "-c" `
+        for tool in jihoop jihoop-script; do
+            if [ -x "../$tool/out/$tool" ] && [ ! -e "out/$tool" ] && [ ! -L "out/$tool" ]; then
+                ln -s "../../$tool/out/$tool" "out/$tool"
+            fi
+        done`
+}
+
+target site "Build the registry website and both Linux installers" {
+    needs build
+    env "JIHOOP" "${jihoop}"
+    exec "./site/build"
+}
+
+fixture tools {
+    needs build
+    env "JIHOOP" "${jihoop}"
+    env "JIHOOP_SCRIPT" "${script}"
+}
+
+include "tests/packages.jtest"
+include "tests/catalog.jtest"
+
+group site "Local downloads and installer" optional {
+    before { needs site }
+    test checksums "Verify both Linux tarballs" {
+        cwd "out/site/dist/downloads"
+        exec "sha256sum" "-c" "SHA256SUMS"
+    }
+    test installer "Reject corrupt upgrades, preserve unrelated commands and install apps offline" {
+        exec "./tests/site"
+    }
+}

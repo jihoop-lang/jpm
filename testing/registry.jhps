@@ -1,0 +1,38 @@
+// Git rewrites organization URLs to the local fixture. Never contact the network.
+import "client.jhps" { work, config, check, command, project, publish, offline }
+pub let org = work + "/org"
+pub let official = {k: v for k, v in config.items()}
+official.JPM_PREFIX = work + "/official"
+pub fn jpm(argv, code = 0) { check(argv, code, official) }
+pub fn local_org() {
+    mkdir(org)
+    official.TEST_GIT = command(["sh", "-c", "command -v git"]).trim()
+    official.TEST_ORG = org
+    official.PATH = org + ":" + config.PATH
+    write_text(org + "/git", `#!/bin/sh
+set -eu
+for word do
+    shift
+    case "$word" in
+        https://github.com/jihoop-lang/*) word="$TEST_ORG/${word##*/}" ;;
+        https://*) exit 1 ;;
+    esac
+    set -- "$@" "$word"
+done
+exec "$TEST_GIT" "$@"
+`)
+    command(["chmod", "700", org + "/git"])
+}
+pub fn sync() {
+    let index = org + "/jpm.git"
+    mkdir(index)
+    let data = index + "/registry.jpm"
+    write_text(data, `app "demo" git "https://github.com/jihoop-lang/demo.git" branch "main"
+library "math" git "https://github.com/jihoop-lang/math.git"
+`)
+    let rev = publish(index)
+    assert(rev[:8] in jpm(["sync"]))
+    assert(len(jpm(["search"]).trim().split("\n")) == 2)
+    assert("demo" in check(["search"], 0, offline(official)))
+    [index, data]
+}

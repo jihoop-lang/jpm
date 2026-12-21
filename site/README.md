@@ -1,6 +1,6 @@
 # jpm website
 
-Run `./site/build` and `./tests/site` from the jpm checkout on Linux with
+Run `jbuild test site` from the jpm checkout on Linux with
 the Jihoop revision pinned in `jihoop.lock`. Serve `out/site/dist` at the root of a local static server.
 The Pages workflow publishes the same directory under `/jpm/`.
 

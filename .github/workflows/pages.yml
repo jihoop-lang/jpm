@@ -16,35 +16,15 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    env:
-      JIHOOP: ${{ github.workspace }}/out/jihoop/out/jihoop
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: jihoop-lang/jihoop
-          ref: 5bdcf46855c8a22b68ffc9ae6214f1ff603d8ec7
-          path: out/jihoop
-          persist-credentials: false
-      - name: Build the pinned compiler
-        run: ./out/jihoop/dev
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: jihoop-lang/jihoop-script
-          ref: 6feb6fb1d60bd34fc870f3f12d6593e5474b2543
-          path: out/jihoop-script
-          persist-credentials: false
-      - name: Build Jihoop Script and test packages, rollback and terminal behavior
-        run: |
-          (cd out/jihoop-script/compiler && "$JIHOOP" fetch --local jihoop ../../jihoop)
-          ./out/jihoop-script/dev
-          JIHOOP_SCRIPT="$PWD/out/jihoop-script/out/jihoop-script" ./dev test
-      - name: Build the website and Linux archives
-        run: ./site/build
-      - name: Test the installer and the bundled compiler
-        run: ./tests/site
+      - uses: jihoop-lang/jbuild@3feaf11598292cc42145a9fca69797452fa9f566 # 0.1.0
+      - name: Check packages, rollback and terminal behavior
+        run: jbuild test
+      - name: Verify the website, installers and bundled compiler
+        run: jbuild test site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.ref == 'refs/heads/main'
         with:

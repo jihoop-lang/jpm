@@ -1,0 +1,203 @@
+group cli "Metadata, the bundled catalog and argument handling" {
+    before {
+        use tools
+        prelude `
+            import "testing/client.jhps" { check, prefix }
+        `
+    }
+    test version "Show the release and explain why an interactive command needs a terminal" {
+        script `
+            assert(check(["--version"]) == "jpm 0.1.0\n")
+            assert("open a terminal" in check([], 1))
+        `
+    }
+    test list "List without creating an empty package prefix" {
+        script `assert(check(["list"]) == "" && !exists(prefix))`
+    }
+    test search "Find native and Script apps by English and Korean descriptions" {
+        script `
+            assert("folio" in check(["search", "MARKDOWN"]))
+            assert("jtop" in check(["search", "단어"]))
+            assert("jihoop-script" in check(["info", "jtop"]))
+            assert("jsh" in check(["search", "파이프라인"]))
+            assert("jbuild" in check(["search", "테스트"]))
+        `
+    }
+}
+
+group install "Local applications, atomic updates and command ownership" {
+    before {
+        use tools
+        prelude `
+            import "testing/client.jhps" { root, work, check, bin, prefix, config, command, offline, project, installed, standalone }
+            let demo = bin + "/demo"
+        `
+    }
+    test local "Install a manifest with a custom entry from a Unicode path with spaces" {
+        script `
+            let path = installed()
+            assert(is_link(demo))
+            assert("ok   demo" in check(["doctor"]))
+            assert(check(["run", "demo", "--", "- one"]) == "first\n- one\n")
+            assert(command([demo]) == "first\n")
+            assert("already installed" in check(["install", path], 1))
+        `
+    }
+    test rollback "Keep the last working executable, metadata and a clean staging area on build failure" {
+        script `
+            let path = installed()
+            let before = read_bytes(demo)
+            write_text(path + "/app.jhp", "fn broken(")
+            assert("build failed" in check(["update", "demo"], 1))
+            assert(read_bytes(demo) == before)
+            assert("Version    1" in check(["info", "demo"]))
+            for name in listdir(prefix + "/share/jpm") { assert(!name.starts_with("install.tmp.")) }
+        `
+    }
+    test update "Replace an installed command and report the updated package version" {
+        script `
+            let path = installed()
+            project(path, "둘", "2")
+            check(["update", "demo"])
+            assert(check(["run", "demo"]) == "둘\n")
+            assert("Version    2" in check(["info", "demo"]))
+        `
+    }
+    test ownership "Refuse to remove, replace or run a command after another file takes its place" {
+        script `
+            let path = installed()
+            let target = command(["readlink", demo]).trim()
+            unlink(demo)
+            write_text(demo, "keep")
+            check(["doctor"], 1)
+            for op in ["remove", "update", "run"] {
+                check([op, "demo"], 1)
+                assert(read_text(demo) == "keep")
+            }
+            unlink(demo)
+            command(["ln", "-s", target, demo])
+            assert(is_link(demo))
+        `
+    }
+    test offline-remove "Remove an app even if its original source directory disappeared" {
+        script `
+            let path = installed()
+            command(["mv", path, "unavailable"])
+            check(["remove", "demo"])
+            assert(!is_link(demo))
+        `
+    }
+    test rename "Install a single source under a new name and preserve its exit status" {
+        script `
+            standalone()
+            check(["install", "simple.jhp", "--name", "answer"])
+            check(["run", "answer"], 42)
+            check(["remove", "answer"])
+        `
+    }
+    test dangling "Leave an unrelated dangling symlink untouched" {
+        script `
+            standalone()
+            command(["ln", "-s", "unrelated-missing-file", demo])
+            assert("already exists" in check(["install", "simple.jhp", "--name", "demo"], 1))
+            assert(command(["readlink", demo]).trim() == "unrelated-missing-file")
+            unlink(demo)
+        `
+    }
+    test traversal "Reject names and entry paths escaping the package" {
+        script `
+            standalone()
+            check(["install", "simple.jhp", "--name", "../bad"], 2)
+            check(["remove", "../bad"], 1)
+            check(["install", ".", "--entry", "../escape.jhp"], 2)
+            assert(!exists(prefix + "/bad") && check(["list"]) == "")
+        `
+    }
+    test scripts "Run standalone Script files and Script manifest entries with an empty PATH" {
+        script """
+            mkdir(work + "/script")
+            write_text(work + "/script/jihoop.jihoop", `package "greet" { entry "main.jhps" version "2" }`)
+            write_text(work + "/script/main.jhps", "println(args[0])")
+            check(["install", work + "/script"])
+            check(["install", "script/main.jhps", "--name", "standalone"])
+            for name in ["greet", "standalone"] {
+                assert("jihoop-script" in check(["info", name]))
+                assert(check(["run", name, "--", "한글 !"], 0, offline(config)) == "한글 !\n")
+                check(["remove", name])
+            }
+            """
+    }
+    test payload "Update bundled Folio files and unlink payloads without traversing symlinks" {
+        script """
+            command(["mkdir", "-p", "folio/runtime/starter", "folio/src"])
+            write_text(work + "/folio/jihoop.jihoop", `package "folio" { entry "src/main.jhp" }`)
+            write_text(work + "/folio/src/main.jhp", `fn main() -> i64 { 19 }`)
+            let template = work + "/folio/runtime/starter/index.html"
+            write_text(template, "old")
+            check(["install", work + "/folio"])
+            let payload = prefix + "/share/jpm/apps/folio/payload"
+            let saved = payload + "/runtime/starter/index.html"
+            assert(read_text(saved) == "old")
+            check(["run", "folio"], 19)
+            write_text(template, "new")
+            check(["update", "folio", "--offline"])
+            assert(read_text(saved) == "new")
+            command(["ln", "-s", work + "/folio", payload + "/link"])
+            check(["remove", "folio"])
+            assert(!exists(payload) && read_text(template) == "new")
+            """
+    }
+    test self "Install jpm with its registry, search through it and remove it offline" {
+        script `
+            check(["install", root, "--offline"])
+            assert("libmath" in check(["run", "jpm", "--", "search"]))
+            check(["remove", "jpm"])
+        `
+    }
+}
+
+group git "Local branches, tags and immutable revisions" {
+    before {
+        use tools
+        prelude `
+            import "testing/client.jhps" { work, project, publish, git, check, command, offline, config }
+            let url = "file://" + work.replace("%", "%25").replace(" ", "%20") + "/repo"
+            project(work + "/repo")
+            let first = publish("repo")
+            git("repo", "tag", "-a", "v1", "-m", "tag")
+            check(["install", url, "--branch", "main"])
+        `
+    }
+    test branch "Record the requested branch and update to its next commit" {
+        script `
+            assert(first in check(["info", "demo"]))
+            project(work + "/repo", "second", "2")
+            publish("repo")
+            check(["update", "demo"])
+            assert(check(["run", "demo"]) == "second\n")
+        `
+    }
+    test tag "Resolve an annotated tag to the original commit" {
+        script `
+            project(work + "/repo", "second", "2")
+            publish("repo")
+            check(["install", url, "--name", "tagged", "--tag", "v1"])
+            assert(check(["run", "tagged"]) == "first\n")
+        `
+    }
+    test offline "Retain cached revisions after a failed update and install a pin offline" {
+        script `
+            project(work + "/repo", "second", "2")
+            publish("repo")
+            check(["update", "demo"])
+            check(["install", url, "--name", "tagged", "--tag", "v1"])
+            command(["mv", "repo", "repo-away"])
+            check(["update", "demo"], 1)
+            check(["update", "demo", "--offline"], 0, offline(config))
+            assert(check(["run", "demo"]) == "second\n")
+            check(["install", url, "--name", "pinned", "--rev", first, "--offline"])
+            assert(check(["run", "pinned"]) == "first\n")
+            for name in ["demo", "tagged", "pinned"] { check(["remove", name]) }
+        `
+    }
+}

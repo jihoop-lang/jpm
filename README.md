@@ -31,10 +31,12 @@ The first build downloads the two dependencies pinned in [jihoop.lock](jihoop.lo
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
-./jihoop/dev
+git clone https://github.com/jihoop-lang/jbuild.git
+./jbuild/bootstrap
+export PATH="$PWD/jbuild/out:$PATH"
 git clone https://github.com/jihoop-lang/jpm.git
 cd jpm
-./dev
+jbuild build
 out/jpm
 ```
 
@@ -162,7 +164,7 @@ as on a normal build, and installed programs run with your privileges.
   Treat Git checkouts under `share/jpm/sources/` as read-only. Installed
   source libraries use them. Removing a package keeps its source tree.
 - `JIHOOP` and `JIHOOP_SCRIPT` select the compilers. Otherwise jpm checks
-  its managed compilers, beside its executable, then PATH. For development, `./dev` also
+  its managed compilers, beside its executable, then PATH. For development, `jbuild build` also
   recognizes sibling checkouts of both compilers.
 - `JPM_LANG=ko` or `JPM_LANG=en` sets the initial TUI language.
 - `JPM_CATALOG` selects a local file in place of the default registry.
@@ -176,7 +178,11 @@ app "palette" git "https://github.com/jihoop-lang/tui.git" branch "main"
 library "helpers" path "./helpers" entry "mod.jhp"
 ```
 
-Run `./dev test` with Jihoop Script to check the CLI, Git registry and
+Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
+Read the setup and expectations with `jbuild test --show install/rollback`.
+Run `jbuild test install/rollback` for just that case or `jbuild test install` for the group.
+
+Run `jbuild test` with Jihoop Script to check the CLI, Git registry and
 package updates in temporary prefixes. The terminal tests use the
 [shared PTY driver](https://github.com/jihoop-lang/tui/tree/main/testing) from tui.
 See [LICENSE](LICENSE) for the Apache 2.0 license.

@@ -1,6 +1,8 @@
 // The jihoop-lang registry. Each package is built from the named repository.
 app "folio" git "https://github.com/jihoop-lang/folio.git" branch "main"
     about "Build static sites from Markdown." ko "마크다운으로 정적 웹사이트를 만듭니다."
+app "jbuild" git "https://github.com/jihoop-lang/jbuild.git" branch "main"
+    about "Build and run Jihoop projects and browse their tests." ko "Jihoop 프로젝트를 빌드하고 실행하며 테스트를 살펴봅니다."
 app "jihoop" git "https://github.com/jihoop-lang/jihoop.git" branch "main" entry "compiler/main.jhp"
     about "Compile jihoop programs and check proofs." ko "jihoop 프로그램을 컴파일하고 증명을 검사합니다."
 app "jihoop-script" git "https://github.com/jihoop-lang/jihoop-script.git" branch "main" entry "compiler/main.jhp"
