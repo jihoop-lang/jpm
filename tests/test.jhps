@@ -274,14 +274,9 @@ fn terminal() {
     write_text("apps", 'app "book" path "shelf" about "Books" ko "도서"\n')
     config.JPM_CATALOG = work + "/apps"
     assert("book" in check(["search", "도서"]))
-    command(["ln", "-s", config.JIHOOP, "jihoop"])
-    command(["ln", "-s", root + "/out/jpm", "jpm"])
-    write_text("pty-program", `#!/bin/sh
-export PATH=/usr/bin:/bin JPM_PREFIX="$PWD/prefix" JPM_CATALOG="$PWD/apps" JIHOOP="$PWD/jihoop"
-exec ./jpm
-`)
-    command(["chmod", "700", "pty-program"])
-    session(90, 25, interact)
+    let settings = {"PATH": "/usr/bin:/bin", "JPM_PREFIX": prefix,
+                    "JPM_CATALOG": config.JPM_CATALOG, "JIHOOP": config.JIHOOP}
+    session(90, 25, interact, argv=[root + "/out/jpm"], env=settings)
     println("PTY search, paste, cancel, install, update, remove, resize and terminal restoration passed")
 }
 
