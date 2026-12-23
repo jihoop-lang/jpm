@@ -27,7 +27,7 @@ jpm 전용 jbuild, Jihoop 컴파일러가 포함됩니다. 같은 스크립트�
 업데이트하세요. 기존 jpm 관리 설치는 `jpm update jpm`을 사용합니다.
 
 [jterm](https://github.com/jihoop-lang/jterm)을 설치하면 별도 창에서 jsh를
-실행할 수 있습니다. Wayland 또는 X11 데스크톱, Vulkan 1.1과 libxkbcommon이
+실행할 수 있습니다. Wayland 데스크톱, Vulkan 1.1과 libxkbcommon이
 필요합니다. 패키지에는 빌드에 쓴 gui 커밋의 글꼴이 포함됩니다.
 jway는 화면 테스트에서만 사용합니다.
 
@@ -170,7 +170,7 @@ jpm remove folio
 | `folio` | 기본 템플릿과 정적 파일을 포함한 사이트 생성기 |
 | `jbuild` | 빌드 도구와 테스트 목록 |
 | `jsh` | 파이프라인을 미리 볼 수 있는 [Jihoop 셸](https://github.com/jihoop-lang/jsh) |
-| `jterm` | Wayland와 X11용 터미널 에뮬레이터 |
+| `jterm` | Wayland용 터미널 에뮬레이터 |
 | `gui` | 한글 글꼴을 포함한 Vulkan 창과 그리기 예제 |
 | `jway` | 전용 헤드리스 Wayland 컴포지터 |
 | `tui` | 대화형 터미널 갤러리 |

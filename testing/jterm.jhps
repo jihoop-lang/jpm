@@ -33,7 +33,7 @@ pub fn terminal(installer) {
         command(["ln", "-s", siblings + "/" + name, org + "/" + name + ".git"])
     }
     let src = siblings + "/jterm/"
-    let files = ["src", "jihoop.jihoop", "jihoop.lock", "build.jbuild", "release.jbuild", "LICENSE"]
+    let files = ["src", "mod.jhp", "jihoop.jihoop", "jihoop.lock", "build.jbuild", "release.jbuild", "LICENSE"]
     command(["cp", "-R"] + [src + f for f in files] + [repo])
     if !installer {
         mkdir(repo + "/testing")
@@ -73,5 +73,6 @@ pub fn terminal(installer) {
     }
     assert(command([pm, "run", "jterm", "--", "--version"], offline(official)).starts_with("jterm "))
     command([pm, "update", "jterm", "--offline"], offline(official))
-    assert("[-e PROGRAM" in command([official.JPM_PREFIX + "/bin/jterm", "--help"], offline(official)))
+    let help = command([official.JPM_PREFIX + "/bin/jterm", "--help"], offline(official))
+    assert("[-e PROGRAM" in help && "Wayland terminal" in help)
 }

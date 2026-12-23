@@ -28,7 +28,7 @@ registry snapshot, jbuild and a Jihoop compiler for private use. Run the
 installer again to upgrade. For a jpm-managed installation, use `jpm update jpm`.
 
 To run jsh in its own window, install [jterm](https://github.com/jihoop-lang/jterm).
-You need a Wayland or X11 desktop, Vulkan 1.1 and libxkbcommon. The package
+You need a Wayland desktop, Vulkan 1.1 and libxkbcommon. The package
 includes the fonts from the locked gui revision. Only display tests need jway.
 
 ```sh
@@ -174,7 +174,7 @@ trying `jihoop-lang/NAME`. Use `./NAME` for a local path and
 | `folio` | Static site generator with starter templates and assets |
 | `jbuild` | Build tool and test browser |
 | `jsh` | [Jihoop Shell](https://github.com/jihoop-lang/jsh) with pipeline previews |
-| `jterm` | Wayland and X11 terminal emulator |
+| `jterm` | Wayland terminal emulator |
 | `gui` | Vulkan window and drawing demo with Korean fonts |
 | `jway` | Private headless Wayland compositor |
 | `tui` | Interactive terminal gallery |

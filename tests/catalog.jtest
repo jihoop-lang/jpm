@@ -17,6 +17,8 @@ group registry "Organization registry and local Git mirrors" {
             assert("jterm" in jpm(["search", "터미널"]))
             assert("jway" in jpm(["search", "headless"]))
             assert("gui" in jpm(["search", "Vulkan"]))
+            let wayland = jpm(["search", "Wayland"])
+            assert("gui" in wayland && "jterm" in wayland)
         `
     }
     test upgrade "Prefer bundled projects over a stale cache and preserve the cache for older clients" {
