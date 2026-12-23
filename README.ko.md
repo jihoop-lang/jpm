@@ -13,7 +13,7 @@
 
 ## Linux에 설치하기
 
-[jpm 웹사이트](https://jihoop-lang.github.io/jpm/?lang=ko)에서 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인할 수 있습니다. Linux x86-64 또는 ARM64에서 Git, curl, GNU tar, gzip과 GNU coreutils가 필요합니다.
+[jpm 웹사이트](https://jihoop-lang.github.io/jpm/?lang=ko)에서 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인할 수 있습니다. Linux x86-64 또는 ARM64에서 Git, curl, GNU tar, gzip과 coreutils가 필요합니다. 바이너리 검증에는 GNU coreutils와 Ubuntu 26.04의 uutils가 제공하는 `sha256sum`을 모두 사용할 수 있습니다.
 
 ```sh
 curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh

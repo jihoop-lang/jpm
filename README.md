@@ -14,7 +14,7 @@ from source. It manages downloads, installation records and command links.
 
 ## Install on Linux
 
-Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). Use Linux x86-64 or ARM64 with Git, curl, GNU tar, gzip and GNU coreutils.
+Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). Use Linux x86-64 or ARM64 with Git, curl, GNU tar, gzip and coreutils. Binary verification works with `sha256sum` from GNU coreutils or Ubuntu 26.04's uutils.
 
 ```sh
 curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
