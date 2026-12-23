@@ -2,7 +2,7 @@ group registry "Organization registry and local Git mirrors" {
     before {
         use tools
         prelude `
-            import "testing/client.jhps" { work, check, command, project, publish, offline }
+            import "testing/client.jhps" { root, work, check, command, project, publish, offline }
             import "testing/registry.jhps" { org, official, jpm, local_org, sync }
             local_org()
         `
@@ -10,9 +10,152 @@ group registry "Organization registry and local Git mirrors" {
     test bundled "Validate repository links and each built-in package name" {
         script `
             let names = [row.split_once("\t")[0] for row in jpm(["search"]).trim().split("\n")]
-            for name in ["folio", "jbuild", "jihoop", "jihoop-script", "jpm", "libmath", "tui", "jsh"] { assert(name in names, name) }
+            for name in ["folio", "gui", "jbuild", "jihoop", "jihoop-script", "jpm", "jsh", "jterm", "jway", "libmath", "tui"] {
+                assert(name in names, name)
+            }
             for name in names { assert("https://github.com/jihoop-lang/" in jpm(["info", name])) }
+            assert("jterm" in jpm(["search", "터미널"]))
+            assert("jway" in jpm(["search", "headless"]))
+            assert("gui" in jpm(["search", "Vulkan"]))
         `
+    }
+    test upgrade "Prefer bundled projects over a stale cache and preserve the cache for older clients" {
+        script `
+            let dir = official.JPM_PREFIX + "/share/jpm"
+            command(["mkdir", "-p", dir])
+            let old = 'app "legacy" git "https://github.com/jihoop-lang/legacy.git"'
+            write_text(dir + "/registry.jpm", old)
+            assert("jterm" in check(["search", "터미널"], 0, offline(official)))
+            let bare = work + "/bare"
+            command(["cp", root + "/out/jpm", bare])
+            assert("legacy" in command([bare, "search"], offline(official)))
+            sync()
+            let repo = org + "/jterm.git"
+            project(repo)
+            write_text(org + "/page-1", '[{"name":"jterm"}]')
+            assert("3 packages" in jpm(["sync"]))
+            assert("jterm" in command([bare, "search", "터미널"], offline(official)))
+            assert(read_text(dir + "/registry.jpm") == old)
+        `
+    }
+    test unlisted "Install a new repository by name without a registry file and add it as a dependency" {
+        script `
+            let repo = org + "/fresh.git"
+            project(repo)
+            let head = publish(repo)
+            command(["cp", root + "/out/jpm", work + "/bare"])
+            command([work + "/bare", "install", "fresh"], official)
+            assert(jpm(["run", "fresh"]) == "first\n")
+            assert(head in jpm(["info", "fresh"]))
+            jpm(["remove", "fresh"])
+            jpm(["init"])
+            jpm(["deps", "add", "fresh"])
+            assert(head in jpm(["deps"]))
+            assert("https://github.com/jihoop-lang/fresh.git" in read_text(work + "/jihoop.jihoop"))
+            write_text(work + "/catalog", "")
+            official.JPM_CATALOG = work + "/catalog"
+            assert("unknown package" in jpm(["install", "fresh"], 1))
+            assert("unknown dependency" in jpm(["deps", "add", "fresh"], 1))
+            project(work + "/fresh", "local")
+            jpm(["install", "fresh", "--offline"])
+            assert(jpm(["run", "demo"]) == "local\n")
+        `
+    }
+    test module "Recognize a mod.jhp library before and after sync and allow a command entry" {
+        script """
+            let lib = org + "/bits.git"
+            mkdir(lib)
+            write_text(lib + "/jihoop.jihoop", `package "bits" { entry "mod.jhp" }`)
+            write_text(lib + "/mod.jhp", `pub fn answer() -> i64 { 42 }`)
+            write_text(lib + "/demo.jhp", `fn main() -> i64 { 42 }`)
+            publish(lib)
+            jpm(["install", "bits"])
+            let path = jpm(["path", "bits"]).trim()
+            assert(read_text(path + "/mod.jhp") == read_text(lib + "/mod.jhp"))
+            assert(!exists(official.JPM_PREFIX + "/bin/bits"))
+            jpm(["remove", "bits"])
+            sync()
+            write_text(org + "/page-1", '[{"name":"bits"}]')
+            jpm(["sync"])
+            assert("bits\tlibrary\t" in jpm(["search"]))
+            jpm(["install", "bits", "--entry", "demo.jhp", "--name", "sample"])
+            jpm(["run", "sample"], 42)
+            """
+    }
+    test discover "Find new public projects across pages and use the manifest current at install time" {
+        script `
+            sync()
+            let hidden = [{"name":"ignored", flag:true} for flag in ["private", "archived", "fork", "disabled"]]
+            let page = hidden + [{"name":"demo"}, {"name":"absent"}, {"name":"../escape"}]
+            while len(page) < 100 { page.push({"name":".github"}) }
+            write_text(org + "/page-1", json_stringify(page))
+            let repo = org + "/fresh.git"
+            mkdir(repo)
+            write_text(repo + "/jihoop.jihoop", 'package "fresh" { entry "first.jhps" }')
+            write_text(org + "/page-2", '[{"name":"fresh","owner":{"name":"ignored"}},{"name":"fresh"}]')
+            jpm(["sync"])
+            let rows = check(["search"], 0, offline(official)).trim().split("\n")
+            assert(len(rows) == 3 && rows[1].starts_with("fresh\tjihoop-script\t"))
+            assert("first.jhps" in jpm(["info", "fresh"]))
+            project(repo, "latest")
+            let commit = publish(repo)
+            jpm(["install", "fresh"])
+            assert(jpm(["run", "fresh"]) == "latest\n")
+            assert(commit in jpm(["info", "fresh"]))
+            write_text(org + "/page-1", "invalid")
+            jpm(["sync"], 1)
+            jpm(["remove", "fresh"])
+            assert("first.jhps" in jpm(["info", "fresh"]))
+        `
+    }
+    test gui "Build from locked Git dependencies and publish matching GUI assets on each update" {
+        script """
+            let gui = org + "/gui.git"
+            let term = org + "/jterm.git"
+            let tui = org + "/tui.git"
+            command(["mkdir", "-p", gui + "/assets", term, tui])
+            write_text(tui + "/mod.jhp", `pub fn cells() -> i64 { 2 }`)
+            let tui_rev = publish(tui)
+            fn fonts(n) {
+                write_text(gui + "/mod.jhp", `pub fn size() -> i64 { ` + str(n) + ` }`)
+                write_text(gui + "/assets/NanumGothic-Regular.ttf", str(n))
+                write_text(gui + "/assets/NanumGothic-Bold.ttf", str(n))
+                write_text(gui + "/assets/OFL.txt", "license")
+                publish(gui)
+            }
+            fn terminal(gui_rev) {
+                write_text(term + "/jihoop.jihoop", `package "jterm" { version "1"; entry "main.jhp" }
+            dep graphics git "https://github.com/jihoop-lang/gui.git" rev "` + gui_rev + `"
+            dep tui git "https://github.com/jihoop-lang/tui.git" rev "` + tui_rev + `"
+            `)
+                write_text(term + "/main.jhp", `import graphics
+            import tui
+            fn main() -> i64 { graphics.size() + tui.cells() }`)
+                publish(term)
+            }
+            let old = fonts(12)
+            let current = fonts(16)
+            terminal(old)
+            jpm(["install", "jterm", "--name", "term"])
+            let files = official.JPM_PREFIX + "/share/jpm/apps/term/payload/assets"
+            let saved = files + "/NanumGothic-Regular.ttf"
+            assert(read_text(saved) == "12" && read_text(files + "/OFL.txt") == "license")
+            jpm(["run", "term"], 14)
+            terminal(current)
+            check(["update", "term", "--offline"], 0, offline(official))
+            assert(read_text(saved) == "12")
+            jpm(["update", "--all"])
+            assert(read_text(saved) == "16")
+            jpm(["run", "term"], 18)
+            command(["mv", gui + "/assets", gui + "/moved"])
+            write_text(gui + "/assets", "not a directory")
+            terminal(publish(gui))
+            assert("build failed" in jpm(["update", "term"], 1))
+            assert(read_text(saved) == "16")
+            jpm(["run", "term"], 18)
+            jpm(["remove", "term"])
+            assert(!exists(files) && read_text(gui + "/moved/OFL.txt") == "license")
+            """
     }
     test apps "Sync a local index and install from it or by organization name" {
         script `
@@ -66,6 +209,44 @@ group registry "Organization registry and local Git mirrors" {
             jpm(["sync"], 1)
             assert("math" in jpm(["search"]))
         `
+    }
+}
+
+group workspace "Source installs from sibling repositories" optional {
+    test jterm "Build a clean jterm checkout with the shipped compiler, Git pins and fonts" {
+        needs site
+        env "HOST_ARCH" "${arch}"
+        script `
+            import "testing/client.jhps" { root, work, command, publish, offline }
+            import "testing/registry.jhps" { org, official, local_org }
+            local_org()
+            let repo = org + "/jterm.git"
+            mkdir(repo)
+            for name in ["gui", "tui"] {
+                command(["ln", "-s", root + "/../" + name, org + "/" + name + ".git"])
+            }
+            let src = root + "/../jterm/"
+            command(["cp", "-R", src + "src", src + "jihoop.jihoop", src + "jihoop.lock", repo])
+            let id = publish(repo)
+            let downloads = root + "/out/site/dist/downloads"
+            let archives = [f for f in listdir(downloads) if f.ends_with("-" + env("HOST_ARCH") + "-linux.tar.gz")]
+            assert(len(archives) == 1)
+            command(["tar", "-xzf", downloads + "/" + archives[0], "--strip-components=1"])
+            for name in ["JIHOOP", "JIHOOP_LIB", "JIHOOP_GUI_ASSETS"] { official.pop(name, null) }
+            official.PATH = org + ":/usr/bin:/bin"
+            let pm = work + "/bin/jpm"
+            command([pm, "install", "jterm"], official)
+            assert(id in command([pm, "info", "jterm"], official))
+            let checkout = command([pm, "path", "jterm"], official).trim()
+            assert(read_text(checkout + "/jihoop.lock") == read_text(src + "jihoop.lock"))
+            let assets = official.JPM_PREFIX + "/share/jpm/apps/jterm/payload/assets/"
+            for file in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
+                assert(file_size(assets + file) > 0)
+            }
+            assert(command([pm, "run", "jterm", "--", "--version"], offline(official)).starts_with("jterm "))
+            command([pm, "update", "jterm", "--offline"], offline(official))
+            assert("[-e PROGRAM" in command([official.JPM_PREFIX + "/bin/jterm", "--help"], offline(official)))
+        ` timeout 30
     }
 }
 
@@ -159,6 +340,33 @@ group terminal "Interactive package management in a private PTY" {
             import "@tui/testing/terminal.jhps" { session, frame_reader, send }
             import "@tui/testing/pty.jhp" { modes, resize, send_signal }
         `
+    }
+    test discover "Sync the open browser and install a newly discovered project" {
+        script `
+            import "testing/client.jhps" { publish }
+            import "testing/registry.jhps" { org, official, jpm, local_org, sync }
+            local_org()
+            sync()
+            let repo = org + "/fresh.git"
+            project(repo)
+            publish(repo)
+            write_text(org + "/page-1", '[{"name":"fresh"}]')
+            fn interact(fd, slave, pid, writer) {
+                let until = frame_reader(fd)
+                until(b"All 2")
+                send(fd, b"sy")
+                until(b"Registry synced")
+                until(b"3 packages")
+                send(fd, b"/fresh\r\r")
+                until(b"Install  fresh")
+                send(fd, b"y")
+                until(b"Installed fresh")
+                send(fd, b"q")
+            }
+            let settings = {key: official[key] for key in ["PATH", "JPM_PREFIX", "JIHOOP", "TEST_GIT", "TEST_ORG"]}
+            session(90, 25, interact, argv=[root + "/out/jpm"], env=settings, cwd=work)
+            assert(jpm(["run", "fresh"]) == "first\n")
+        ` timeout 20
     }
     test lifecycle "Paste a Korean query, cancel, install, update, remove, resize and restore terminal modes" {
         script `

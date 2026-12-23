@@ -1,0 +1,72 @@
+// Check a shared branch once, even if several commands use it. The commit
+// we report is also the exact object passed to checkout during an update.
+fn check_remote(m: *Manager, list: *App, item: *App) -> *u8 {
+    let a = m.mem
+    var prior = list
+    while prior != item {
+        if prior.dep.git && same_request(&prior.dep, &item.dep) { return prior.latest }
+        prior = prior.next
+    }
+    let env = git_environment(a, m.env, false)
+    return remote_id(a, env, m.home, item.dep.location, requested_ref(a, &item.dep))
+}
+
+// Manifest diagnostics can exit the process. Isolate each transaction so
+// one failed build leaves the other updates and the old installation usable.
+fn update_one(m: *Manager, item: *App) -> bool {
+    let pid = os_fork()
+    if pid < 0 { return false }
+    if pid == 0 {
+        install_locked(m, item, true)
+        exit(0)
+    }
+    var status = 0
+    var result = os_wait(pid, &status)
+    while result == -4 { result = os_wait(pid, &status) }
+    return result == pid && status == 0
+}
+
+// Build tools can supply a newer standard library to the rest of the batch.
+fn compiler_first(head: **App, name: *u8) {
+    var at = head
+    while *at != null && !equal((*at).name, name) { at = &(*at).next }
+    if *at == null || at == head { return }
+    let item = *at
+    *at = item.next
+    item.next = *head
+    *head = item
+}
+
+fn updates(m: *Manager, apply: bool) -> i64 {
+    if file_kind(m.mem, m.apps) == 0 { return 0 }
+    let lock = if apply { lock_store(m) } else { -1 }
+    var list = applications(m, false)
+    if apply {
+        compiler_first(&list, "jihoop-script")
+        compiler_first(&list, "jihoop")
+    }
+    var p = list
+    var status = 0
+    while p != null {
+        if p.dep.git && !equal(p.dep.selector, "rev") {
+            p.latest = check_remote(m, list, p)
+            if p.latest == null {
+                put(2, join(m.mem, "jpm: cannot check ", join(m.mem, p.name, "\n")))
+                status = 1
+            } else if !equal(p.commit, p.latest) {
+                if apply && !update_one(m, p) {
+                    put(2, join(m.mem, "jpm: update failed for ", join(m.mem, p.name, "\n")))
+                    status = 1
+                } else {
+                    if apply { print("Updated ") }
+                    print(p.name); print("\t")
+                    print(substring(m.mem, p.commit, 8)); print(" -> ")
+                    println(substring(m.mem, p.latest, 8))
+                }
+            }
+        }
+        p = p.next
+    }
+    if apply { os_close(lock) }
+    return status
+}

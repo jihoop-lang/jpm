@@ -7,8 +7,10 @@
 Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native Linux commands. Run
 `jpm` for a keyboard-driven browser built with
 [jihoop-lang/tui](https://github.com/jihoop-lang/tui), or use the CLI.
-The [registry](registry.jpm) opens offline. Installation builds the selected source with
-`jihoop build -O3` or `jihoop-script build -O3`.
+The [registry](registry.jpm) opens offline. You can install a project by
+repository name before it appears there. jpm fetches the source, reads
+`jihoop.jihoop` and runs `jihoop build -O3` or `jihoop-script build -O3`.
+The compiler resolves dependencies using the project's `jihoop.lock`.
 
 ## Install on Linux
 
@@ -23,11 +25,23 @@ jsh
 
 The installer checks SHA-256 and links `~/.local/bin/jpm`. It includes a registry snapshot and a private compiler. Run the installer again to upgrade. For a jpm-managed installation, use `jpm update jpm`.
 
+To run jsh in its own window, install [jterm](https://github.com/jihoop-lang/jterm).
+You need a Wayland or X11 desktop, Vulkan 1.1 and libxkbcommon. jpm bundles
+the fonts from the same gui revision used to build the terminal.
+
+```sh
+jpm install jterm
+jterm -e jsh
+```
+
 ## Build from source
 
-Use Linux x86-64 or AArch64 with procfs, Git, a UTF-8 terminal and
-a current [jihoop source build](https://github.com/jihoop-lang/jihoop).
-The first build downloads the two dependencies pinned in [jihoop.lock](jihoop.lock).
+Use Linux x86-64 or AArch64 with procfs, Git, curl and a UTF-8 terminal.
+jbuild uses the compiler and tui revisions in [jihoop.lock](jihoop.lock).
+Leave `JIHOOP` unset to bootstrap that compiler. If you already manage
+an older compiler with jpm, select a current
+[Jihoop build](https://github.com/jihoop-lang/jihoop) with `JIHOOP`
+when updating jpm or installing GUI programs.
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
@@ -46,7 +60,7 @@ out/jpm
 | Tab | Switch between all and installed programs |
 | / | Search names, descriptions and compilers. Enter keeps the filter and Esc clears it. |
 | a | Type or paste a name, local path or Git URL |
-| s | Refresh the jihoop-lang registry |
+| s | Discover public projects and refresh the registry |
 | Enter | Install or update the selection |
 | r | Remove the selected command |
 | y or n | Confirm or cancel a change |
@@ -78,7 +92,10 @@ jpm deps update libmath
 jpm deps remove libmath
 ```
 
-`add NAME` looks in the registry first, then uses the recorded source of an installed package. Use `jpm deps add helpers path ../helpers` for local sources or `jpm deps add helpers git URL tag v1` for Git. Fetch remote sources once before working offline. Commit the lock file with your manifest.
+`jpm deps add NAME` checks the registry, then installed sources, then
+`jihoop-lang/NAME`. Use `jpm deps add helpers path ../helpers` for local
+sources or `jpm deps add helpers git URL tag v1` for Git. Commit the lock
+file with the manifest so a fresh checkout gets the same dependencies.
 
 `jpm install`, `jpm update` and `jpm remove` manage user installations. Run `jpm doctor` to check managed commands and library links. Rebuild from local sources with `jpm update NAME --offline`.
 
@@ -96,22 +113,35 @@ jpm search
 jpm install folio
 jpm run folio -- --version
 jpm info folio
+jpm outdated
 jpm update folio
 jpm remove folio
 ```
 
-`jpm sync` reads [registry.jpm](registry.jpm) from the main branch of
-`jihoop-lang/jpm`. Only HTTPS Git sources under `github.com/jihoop-lang/`
-are accepted. A failed sync leaves the previous list in place. The list
-ships with jpm, so sync is optional. If you copied just the binary, run
-`jpm sync` once. To install a new project before it is listed, specify the
-organization explicitly, as in `jpm install jihoop-lang/folio`.
+`jpm sync` reads [registry.jpm](registry.jpm) from `jihoop-lang/jpm` on
+`main`. It also uses curl to look for root `jihoop.jihoop` files in
+public jihoop-lang repositories on GitHub. It skips forks, archived and
+disabled repositories. The registry supplies bilingual descriptions,
+aliases and explicit entries such as the two compilers. Newly discovered
+projects use their repository name and default branch. An entry of
+`mod.jhp` identifies a source library. Only HTTPS Git sources under
+`github.com/jihoop-lang/` are accepted in the official list.
+
+Search and browsing use the last successful snapshot. A failed sync
+leaves it intact. You can install a new project without syncing first.
+`jpm install NAME` checks the catalog and an existing local path before
+trying `jihoop-lang/NAME`. Use `./NAME` for a local path and
+`jihoop-lang/NAME` to select the organization explicitly.
 
 | Package | What you get |
 | --- | --- |
 | `jihoop`, `jihoop-script` | Compilers with their libraries and offline manuals |
 | `folio` | Static site generator with starter templates and assets |
+| `jbuild` | Build tool and test browser |
 | `jsh` | [Jihoop Shell](https://github.com/jihoop-lang/jsh) with pipeline previews |
+| `jterm` | Wayland and X11 terminal emulator |
+| `gui` | Vulkan window and drawing demo with Korean fonts |
+| `jway` | Private headless Wayland compositor |
 | `tui` | Interactive terminal gallery |
 | `jpm` | This package manager and its registry |
 | `libmath` | A source library of checked proofs |
@@ -149,8 +179,19 @@ Select a branch, tag or exact lowercase commit with `--branch`, `--tag` or
 `--rev`. The default is the remote HEAD. Use `./name` for a directory that
 shares a catalog name.
 
-`jpm update NAME` rebuilds the recorded source and refreshes a moving Git
-reference. A pinned revision stays fixed. `--offline` on install or update
+`jpm outdated` compares installed commits with their Git branches, tags
+or default HEAD, even when the package version has stayed the same.
+It prints one line per change without downloading the new source.
+`jpm update --all` builds just those changes, starting with `jihoop` and
+`jihoop-script` when they have updates. Both commands skip local paths and
+exact `--rev` pins. Each package is published separately. On a failure,
+jpm keeps its previous installation, continues with the others and exits
+with a nonzero status.
+
+`jpm update NAME` always rebuilds the recorded source, including a local
+path. A moving Git reference is refreshed. The new source supplies its
+own manifest entry and dependency pins. An explicit `--entry` or
+`--rev` stays fixed. `--offline` on install or single-package update
 also tells the compiler to use cached dependencies. Offline Git installs
 need a cached `--rev`. Offline updates use the installed commit.
 Only install sources you trust. The compiler resolves project dependencies
@@ -168,6 +209,7 @@ as on a normal build, and installed programs run with your privileges.
   recognizes sibling checkouts of both compilers.
 - `JPM_LANG=ko` or `JPM_LANG=en` sets the initial TUI language.
 - `JPM_CATALOG` selects a local file in place of the default registry.
+  With a custom catalog, unknown bare names never fall back to GitHub.
   Relative paths start beside the catalog. Use one declaration per command.
   Optional fields follow the order shown here.
 
@@ -185,4 +227,6 @@ Run `jbuild test install/rollback` for just that case or `jbuild test install` f
 Run `jbuild test` with Jihoop Script to check the CLI, Git registry and
 package updates in temporary prefixes. The terminal tests use the
 [shared PTY driver](https://github.com/jihoop-lang/tui/tree/main/testing) from tui.
-See [LICENSE](LICENSE) for the Apache 2.0 license.
+With jterm, gui and tui checked out alongside jpm, `jbuild test workspace/jterm`
+installs jterm from a clean Git mirror with the packaged compiler and
+checks an offline rebuild. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

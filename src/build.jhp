@@ -6,13 +6,13 @@ fn checkout(m: *Manager, p: *App) -> *u8 {
     let cache = file_at(a, m.home, "sources")
     make_dir(a, cache)
     let env = git_environment(a, m.env, false)
-    let ref = requested_ref(a, d)
     var id = p.commit
     if equal(d.selector, "rev") { id = d.reference }
-    else if !m.offline { id = remote_id(a, env, cache, d.location, ref) }
+    else if p.latest != null { id = p.latest }
+    else if !m.offline { id = remote_id(a, env, cache, d.location, requested_ref(a, d)) }
     if id == null {
         if m.offline { fail("offline Git installs need a cached --rev") }
-        fail("cannot resolve Git revision")
+        fail(join(a, "cannot resolve Git revision for ", d.location))
     }
     let dir = file_at(a, cache, id)
     if file_kind(a, dir) == 0 {
@@ -40,7 +40,10 @@ fn source_app(m: *Manager, value: *u8) -> *App {
         if package_name(value) || has_prefix(value, "jihoop-lang/") {
             let item = registry_item(m, value)
             if item != null { return item }
-            if file_kind(a, value) == 0 { fail(join(a, "unknown package: ", value)) }
+            if file_kind(a, value) == 0 {
+                if linux_env(m.env, "JPM_CATALOG") == null { return org_app(a, value) }
+                fail(join(a, "unknown package: ", value))
+            }
         }
         let here = project_directory(a, ".")
         if here == null { fail("cannot resolve current directory") }
@@ -76,6 +79,7 @@ fn resolve_app(m: *Manager, p: *App) -> *u8 {
         if p.name == null && p.entry == null { p.name = pkg.name }
         p.project = pkg.name
         p.version = pkg.version
+        if p.infer_kind && p.entry == null { p.library = equal(pkg.entry, "mod.jhp") }
         p.built = if p.entry == null { pkg.entry } else { p.entry }
         path = file_at(a, root, p.built)
     } else {
@@ -140,8 +144,15 @@ fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
     if updating {
         item = installed(m, update)
         if item == null { fail(join(a, "not installed: ", update)) }
-        if !item.library && !owned(m, update) { fail("refusing to update a missing or unrelated command") }
     }
+    install_locked(m, item, updating)
+    os_close(lock)
+    return item.name
+}
+
+fn install_locked(m: *Manager, item: *App, updating: bool) {
+    let a = m.mem
+    if updating && !item.library && !owned(m, item.name) { fail("refusing to update a missing or unrelated command") }
     let path = resolve_app(m, item)
     let name = item.name
     if !updating {
@@ -165,6 +176,4 @@ fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
         clear_stage(a, stage)
         fail(join(a, "could not publish ", name))
     }
-    os_close(lock)
-    return name
 }

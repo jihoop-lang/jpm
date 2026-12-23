@@ -177,6 +177,60 @@ group git "Local branches, tags and immutable revisions" {
             assert(check(["run", "demo"]) == "second\n")
         `
     }
+    test outdated "Check commits without fetching objects and update both aliases at the same version" {
+        script `
+            check(["install", url, "--branch", "main", "--name", "alias"])
+            check(["install", url, "--rev", first, "--name", "pinned", "--offline"])
+            check(["install", url, "--tag", "v1", "--name", "tagged"])
+            assert(check(["outdated"]) == "")
+            project(work + "/repo", "second")
+            let next = publish("repo")
+            let change = "\t" + first[:8] + " -> " + next[:8] + "\n"
+            assert(check(["outdated"]) == "alias" + change + "demo" + change)
+            assert(!exists(config.JPM_PREFIX + "/share/jpm/sources/" + next))
+            assert(check(["run", "demo"]) == "first\n")
+            assert(check(["update", "--all"]) == "Updated alias" + change + "Updated demo" + change)
+            assert(check(["run", "alias"]) == "second\n")
+            assert(next in check(["info", "demo"]))
+            assert("Version    1" in check(["info", "demo"]))
+            for name in ["tagged", "pinned"] { assert(first in check(["info", name])) }
+            assert(check(["outdated"]) == "" && check(["update", "--all"]) == "")
+            check(["update", "--all", "--offline"], 2)
+        `
+    }
+    test toolchain "Update managed compilers before earlier alphabetic names that use them" {
+        script `
+            for tool in ["jihoop-script", "jihoop"] {
+                check(["install", url, "--branch", "main", "--name", tool])
+            }
+            project(work + "/repo", "new")
+            publish("repo")
+            let names = [row.split_once("\t")[0] for row in check(["update", "--all"]).trim().split("\n")]
+            assert(names == ["Updated jihoop", "Updated jihoop-script", "Updated demo"])
+            assert(check(["run", "demo"]) == "new\n")
+        `
+    }
+    test partial "Keep a failed build and a local install intact while another Git project advances" {
+        script `
+            let other = work + "/other"
+            project(other)
+            publish(other)
+            let source = "file://" + other.replace("%", "%25").replace(" ", "%20")
+            check(["install", source, "--name", "other"])
+            check(["install", other, "--name", "local"])
+            write_text(work + "/repo/app.jhp", "fn broken(")
+            publish("repo")
+            project(other, "new")
+            let next = publish(other)
+            assert("update failed for demo" in check(["update", "--all"], 1))
+            assert(first in check(["info", "demo"]) && next in check(["info", "other"]))
+            assert(check(["run", "demo"]) == "first\n")
+            assert(check(["run", "local"]) == "first\n")
+            assert(check(["run", "other"]) == "new\n")
+            command(["mv", "repo", "repo-away"])
+            assert("cannot check demo" in check(["outdated"], 1))
+        `
+    }
     test tag "Resolve an annotated tag to the original commit" {
         script `
             project(work + "/repo", "second", "2")

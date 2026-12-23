@@ -7,6 +7,10 @@
 [jihoop-lang](https://github.com/jihoop-lang)의 프로그램을 리눅스 명령으로 설치합니다.
 `jpm`을 실행하면 [tui](https://github.com/jihoop-lang/tui)로 만든
 프로그램 목록이 열립니다. 목록은 오프라인에서도 볼 수 있습니다.
+목록에 없는 프로젝트도 저장소 이름으로 설치할 수 있습니다. jpm이 소스를
+받아 `jihoop.jihoop`을 읽고 `jihoop build -O3` 또는
+`jihoop-script build -O3`를 실행합니다. 컴파일러는 프로젝트의
+`jihoop.lock`에 따라 의존성을 가져옵니다.
 
 ## Linux에 설치하기
 
@@ -21,11 +25,22 @@ jsh
 
 스크립트가 SHA-256을 확인한 뒤 `~/.local/bin/jpm`을 연결합니다. 레지스트리와 빌드 전용 컴파일러가 포함됩니다. 같은 스크립트를 다시 실행해 업데이트하세요. 기존 jpm 관리 설치는 `jpm update jpm`을 사용합니다.
 
+[jterm](https://github.com/jihoop-lang/jterm)을 설치하면 별도 창에서 jsh를
+실행할 수 있습니다. Wayland 또는 X11 데스크톱, Vulkan 1.1과 libxkbcommon이
+필요합니다. jpm은 터미널을 빌드할 때 사용한 gui 커밋에서 글꼴도 함께 가져옵니다.
+
+```sh
+jpm install jterm
+jterm -e jsh
+```
+
 ## 소스에서 빌드하기
 
-x86-64 또는 AArch64 리눅스, UTF-8 터미널, Git,
-현재 [jihoop 소스 트리](https://github.com/jihoop-lang/jihoop)에서 빌드한 컴파일러가 필요합니다.
-첫 빌드에서 [잠금 파일](jihoop.lock)에 기록된 의존성 두 개를 받습니다.
+procfs가 있는 x86-64 또는 AArch64 리눅스와 UTF-8 터미널, Git, curl을 준비합니다.
+jbuild는 [잠금 파일](jihoop.lock)에 기록된 컴파일러와 tui를 사용합니다.
+`JIHOOP`을 비워 두면 해당 컴파일러를 시드에서 빌드합니다. jpm으로 설치한
+컴파일러가 오래됐다면 jpm을 업데이트하거나 GUI 프로그램을 설치할 때
+`JIHOOP`으로 [최신 Jihoop 빌드](https://github.com/jihoop-lang/jihoop)를 지정하세요.
 
 ```sh
 git clone https://github.com/jihoop-lang/jihoop.git
@@ -44,7 +59,7 @@ JPM_LANG=ko out/jpm
 | Tab | 전체 목록과 설치 목록 전환 |
 | / | 이름, 설명, 컴파일러 검색. Enter로 적용하고 Esc로 지웁니다. |
 | a | 이름, 로컬 경로나 Git URL 입력 또는 붙여넣기 |
-| s | jihoop-lang 레지스트리 갱신 |
+| s | 공개 프로젝트를 찾아 레지스트리 갱신 |
 | Enter | 선택한 프로그램 설치 또는 업데이트 |
 | r | 삭제 |
 | y, n | 작업 확인, 취소 |
@@ -74,7 +89,10 @@ jpm deps update libmath
 jpm deps remove libmath
 ```
 
-`add NAME`은 레지스트리를 먼저 조회하고, 항목이 없으면 설치된 패키지의 원본을 사용합니다. 디렉터리는 `jpm deps add helpers path ../helpers`, Git은 `jpm deps add helpers git URL tag v1`로 지정할 수 있습니다. 오프라인으로 작업하기 전에 Git 의존성을 준비하세요. 재현 가능한 빌드를 위해 잠금 파일을 함께 커밋하세요.
+`jpm deps add 이름`은 레지스트리, 설치된 패키지의 원본, `jihoop-lang/이름`
+순으로 찾습니다. 디렉터리는 `jpm deps add helpers path ../helpers`,
+Git은 `jpm deps add helpers git URL tag v1`로 지정할 수 있습니다.
+다른 컴퓨터에서도 같은 커밋을 받도록 매니페스트와 잠금 파일을 함께 커밋하세요.
 
 `jpm install`, `jpm update`, `jpm remove`는 사용자 계정의 설치를 관리합니다. `jpm doctor`로 관리 중인 실행 파일과 라이브러리 링크를 점검하세요. 로컬 소스에서 설치한 프로그램은 `jpm update 이름 --offline`으로 다시 빌드할 수 있습니다.
 
@@ -93,22 +111,34 @@ jpm install folio
 jpm run folio -- --version
 jpm list
 jpm info folio
+jpm outdated
 jpm update folio
 jpm remove folio
 ```
 
 `jpm sync`는 `jihoop-lang/jpm`의 main 브랜치에서 [registry.jpm](registry.jpm)을
-받습니다. 기본 레지스트리에는 `https://github.com/jihoop-lang/` 아래의
-Git 저장소만 등록할 수 있습니다. 갱신에 실패하면 마지막 목록을 유지합니다.
-설치할 때 목록도 포함되므로 실행 파일만 따로 복사한 경우에만 처음에
-`jpm sync`가 필요합니다. 새 프로젝트는 목록에 오르기 전에도
-`jpm install jihoop-lang/folio`처럼 조직 이름을 붙이면 설치할 수 있습니다.
+받고, curl로 GitHub의 jihoop-lang 공개 저장소 루트에 `jihoop.jihoop`이 있는지
+확인합니다. 포크와 보관 또는 비활성화된 저장소는 제외합니다. 레지스트리에서
+한영 설명과 별칭, 두 컴파일러처럼 따로 지정한 진입점을 읽습니다. 새로 찾은
+프로젝트는 저장소 이름과 기본 브랜치를 사용하며 진입점이 `mod.jhp`이면
+소스 라이브러리로 취급합니다. 공식 목록은 `https://github.com/jihoop-lang/`
+아래의 Git 저장소만 허용합니다.
+
+검색과 터미널 화면에는 마지막으로 갱신에 성공한 목록을 표시합니다.
+갱신에 실패해도 이전 목록이 남습니다. 설치할 때는 미리 동기화할 필요가 없습니다.
+`jpm install 이름`은 목록과 같은 이름의 로컬 경로를 확인한 뒤
+`jihoop-lang/이름`을 찾습니다. 로컬 경로는 `./이름`, 조직 저장소는
+`jihoop-lang/이름`으로 명시할 수 있습니다.
 
 | 패키지 | 설치 내용 |
 | --- | --- |
 | `jihoop`, `jihoop-script` | 컴파일러와 표준 라이브러리, 오프라인 설명서 |
 | `folio` | 기본 템플릿과 정적 파일을 포함한 사이트 생성기 |
+| `jbuild` | 빌드 도구와 테스트 목록 |
 | `jsh` | 파이프라인을 미리 볼 수 있는 [Jihoop 셸](https://github.com/jihoop-lang/jsh) |
+| `jterm` | Wayland와 X11용 터미널 에뮬레이터 |
+| `gui` | 한글 글꼴을 포함한 Vulkan 창과 그리기 예제 |
+| `jway` | 전용 헤드리스 Wayland 컴포지터 |
 | `tui` | 대화형 터미널 갤러리 |
 | `jpm` | 패키지 매니저와 레지스트리 |
 | `libmath` | 검증된 수학 라이브러리 소스 |
@@ -150,8 +180,17 @@ jpm run tui -- --version
 
 HTTPS 또는 절대 경로의 `file:///` Git URL을 지원합니다. 기본값은 원격
 HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다.
-`jpm update 이름`은 설치할 때 기록한 원본을 다시 빌드합니다.
-`--rev`로 고정한 커밋은 바뀌지 않습니다. 설치와 업데이트에
+
+`jpm outdated`는 설치된 커밋과 Git 브랜치, 태그 또는 기본 HEAD를 비교합니다.
+버전 번호가 같아도 커밋이 바뀌면 새 소스를 받기 전에 한 줄씩 표시합니다.
+`jpm update --all`은 커밋이 바뀐 패키지만 빌드합니다. `jihoop`과
+`jihoop-script`도 바뀌었다면 두 컴파일러부터 빌드합니다. 두 명령 모두 로컬
+경로와 `--rev`로 고정한 설치를 건너뜁니다. 한 패키지의 업데이트에 실패하면
+기존 설치를 유지하고 나머지 작업을 계속한 뒤 0이 아닌 종료 코드를 돌려줍니다.
+
+`jpm update 이름`은 로컬 경로를 포함해 설치할 때 기록한 원본을 다시 빌드합니다.
+브랜치나 태그가 바뀌면 새 소스의 진입점과 의존성 잠금 파일을 따릅니다.
+직접 지정한 `--entry`와 `--rev`는 그대로 유지합니다. 설치와 개별 업데이트에
 `--offline`을 붙이면 캐시된 의존성을 사용합니다. 오프라인으로 Git
 저장소를 처음 설치할 때는 캐시에 있는 커밋을 `--rev`로 지정하세요.
 오프라인 업데이트에는 설치된 커밋을 씁니다.
@@ -172,6 +211,7 @@ HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다
   두 컴파일러의 빌드도 인식합니다.
 - `JPM_LANG=ko` 또는 `JPM_LANG=en`으로 첫 화면의 언어를 선택합니다.
 - `JPM_CATALOG`에 로컬 파일을 지정하면 기본 목록을 대체합니다.
+  이때 목록에 없는 이름만 입력하면 GitHub를 자동으로 조회하지 않습니다.
   상대 경로는 목록 파일을 기준으로 해석합니다.
 
 ```text
@@ -188,4 +228,8 @@ library "helpers" path "./helpers" entry "mod.jhp"
 Jihoop Script로 `jbuild test`를 실행하면 임시 설치 경로에서 명령줄과 로컬 Git,
 패키지 업데이트를 검사합니다. 터미널 테스트에는 tui의 [공용 PTY 도구](https://github.com/jihoop-lang/tui/tree/main/testing)를 사용합니다.
 
-[Apache 2.0 라이선스](LICENSE)
+옆에 jterm, gui, tui 저장소가 있으면 `jbuild test workspace/jterm`으로
+배포용 컴파일러가 깨끗한 Git 저장소에서 jterm을 설치하고 오프라인으로
+다시 빌드하는지 확인할 수 있습니다.
+
+[Apache 2.0 라이선스](LICENSE) · [외부 라이브러리 고지](NOTICE)

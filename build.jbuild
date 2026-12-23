@@ -1,3 +1,6 @@
+// Use the compiler matching the package API and the installer runtime.
+toolchain "."
+
 build {
     exec "${jihoop}" "build" "-O3"
     // Let a checkout install apps without changing PATH or replacing user links.

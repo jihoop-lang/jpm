@@ -1,4 +1,4 @@
-// Git rewrites organization URLs to the local fixture. Never contact the network.
+// Git and curl serve the organization from local fixtures. Never contact the network.
 import "client.jhps" { work, config, check, command, project, publish, offline }
 pub let org = work + "/org"
 pub let official = {k: v for k, v in config.items()}
@@ -21,7 +21,23 @@ for word do
 done
 exec "$TEST_GIT" "$@"
 `)
-    command(["chmod", "700", org + "/git"])
+    write_text(org + "/page-1", "[]")
+    write_text(org + "/curl", `#!/bin/sh
+set -eu
+for url do :; done
+case "$url" in
+    https://api.github.com/orgs/jihoop-lang/repos\?type=public\&per_page=100\&page=*)
+        cat "$TEST_ORG/page-${url##*=}" ;;
+    https://raw.githubusercontent.com/jihoop-lang/*/HEAD/jihoop.jihoop)
+        repo=${url#https://raw.githubusercontent.com/jihoop-lang/}
+        repo=${repo%%/*}
+        if [ "$repo" = absent ]; then printf 404; exit; fi
+        cat "$TEST_ORG/$repo.git/jihoop.jihoop" ;;
+    *) exit 1 ;;
+esac
+printf 200
+`)
+    command(["chmod", "700", org + "/git", org + "/curl"])
 }
 pub fn sync() {
     let index = org + "/jpm.git"

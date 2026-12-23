@@ -38,6 +38,12 @@ sh "$dist/install.sh"
 test ! -e "$HOME/.local/bin/jihoop"
 jpm search | grep '^jsh'
 jpm search | grep '^jbuild'
+jpm search | grep '^jterm'
+jpm search | grep '^jway'
+jpm search | grep '^gui'
+grep -q 'jpm install jterm' "$dist/index.html"
+grep -q 'jpm install jway' "$dist/index.html"
+grep -q 'jpm install gui' "$dist/index.html"
 jpm --version
 cd "$work"
 jpm init sample

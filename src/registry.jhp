@@ -1,5 +1,4 @@
-// The default registry is data in the public jpm repository. Search and
-// browsing use a validated local snapshot. Only sync contacts the index.
+// Search and browsing use a local snapshot. Only sync contacts the index.
 fn org_url(a: *Arena, repo: *u8) -> *u8 {
     if !package_name(repo) { fail("invalid jihoop-lang repository name") }
     return join(a, "https://github.com/jihoop-lang/", join(a, repo, ".git"))
@@ -27,21 +26,33 @@ fn read_catalog(a: *Arena, s: *Source, official: bool) -> *App {
     return list
 }
 
-fn registry_path(m: *Manager) -> *u8 { return file_at(m.mem, m.home, "registry.jpm") }
+// Old clients cannot read discovered manifest entries. Keep their last
+// registry usable and prefer the bundled data on the first run after upgrade.
+fn registry_path(m: *Manager) -> *u8 { return file_at(m.mem, m.home, "registry-v2.jpm") }
 
-fn official_catalog(m: *Manager) -> *App {
+fn bundled_catalog(a: *Arena) -> *App {
+    let exe = linux_link(a, "/proc/self/exe")
+    if exe == null { return null }
+    let dir = dir_name(a, exe)
+    var file = file_at(a, dir, "registry.jpm")
+    if !regular_file(a, file) && equal(final_component(dir), "out") {
+        file = file_at(a, dir_name(a, dir), "registry.jpm")
+    }
+    if !regular_file(a, file) { return null }
+    return read_catalog(a, read_source(a, file), true)
+}
+
+fn official_catalog(m: *Manager, required: bool) -> *App {
     let a = m.mem
     var file = registry_path(m)
     if !regular_file(a, file) {
-        let exe = linux_link(a, "/proc/self/exe")
-        if exe == null { fail("cannot locate registry, run jpm sync") }
-        let dir = dir_name(a, exe)
-        // Checkout builds live in out/. A managed jpm carries its own copy.
-        file = file_at(a, dir, "registry.jpm")
-        if !regular_file(a, file) && equal(final_component(dir), "out") {
-            file = file_at(a, dir_name(a, dir), "registry.jpm")
+        let bundled = bundled_catalog(a)
+        if bundled != null { return bundled }
+        file = file_at(a, m.home, "registry.jpm")
+        if !regular_file(a, file) {
+            if required { fail("missing registry.jpm, run jpm sync") }
+            return null
         }
-        if !regular_file(a, file) { fail("missing registry.jpm, run jpm sync") }
     }
     return read_catalog(a, read_source(a, file), true)
 }
@@ -56,7 +67,20 @@ fn catalog(m: *Manager) -> *App {
         if !regular_file(a, path) { fail(join(a, "cannot open catalog ", path)) }
         return read_catalog(a, read_source(a, path), false)
     }
-    return official_catalog(m)
+    return official_catalog(m, true)
+}
+
+// A public repository needs no registration to be installed by name.
+// Leave HEAD and the manifest entry free to move on the next update.
+fn org_app(a: *Arena, name: *u8) -> *App {
+    let p = alloc_one(App, a)
+    p.name = name
+    p.infer_kind = true
+    p.dep.git = true
+    p.dep.location = org_url(a, name)
+    p.dep.selector = ""
+    p.dep.reference = ""
+    return p
 }
 
 fn registry_item(m: *Manager, value: *u8) -> *App {
@@ -67,40 +91,38 @@ fn registry_item(m: *Manager, value: *u8) -> *App {
         if scoped { fail("expected jihoop-lang/NAME") }
         return null
     }
-    if !scoped { return find_app(catalog(m), name) }
-    let known = find_app(official_catalog(m), name)
-    if known != null { return known }
-    // Explicit organization names work for new repositories before they
-    // appear in the index. Never treat an arbitrary owner as the registry.
-    let p = alloc_one(App, m.mem)
-    p.name = name
-    p.dep.git = true
-    p.dep.location = org_url(m.mem, name)
-    p.dep.selector = ""
-    p.dep.reference = ""
-    return p
+    if !scoped && linux_env(m.env, "JPM_CATALOG") != null { return find_app(catalog(m), name) }
+    let known = find_app(official_catalog(m, false), name)
+    if known != null || !scoped { return known }
+    return org_app(m.mem, name)
 }
+
+include "discover.jhp"
 
 fn sync_registry(m: *Manager) -> *u8 {
     if linux_env(m.env, "JPM_CATALOG=") != null { fail("unset JPM_CATALOG to sync jihoop-lang") }
     let a = m.mem
     let lock = lock_store(m)
-    var index = zeroed(App)
-    index.dep.git = true
-    index.dep.location = org_url(a, "jpm")
+    let index = org_app(a, "jpm")
     index.dep.selector = "branch"
     index.dep.reference = "main"
-    let src = file_at(a, checkout(m, &index), "registry.jpm")
+    let src = file_at(a, checkout(m, index), "registry.jpm")
     if !regular_file(a, src) { fail("registry.jpm missing from jihoop-lang/jpm") }
     let s = read_source(a, src)
-    read_catalog(a, s, true)
+    let known = read_catalog(a, s, true)
+    let snapshot = buffer(a)
+    append(snapshot, s.data, s.len)
+    push(snapshot, '\n')
+    let count = discover(m, known, snapshot)
+    if snapshot.len > 0x1000000 { fail("registry exceeds 16 MiB") }
     let dest = registry_path(m)
     let tmp = output_name(a, dest)
-    if !new_file(tmp, s.data, s.len) { fail("cannot stage registry") }
+    if !new_file(tmp, snapshot.data, snapshot.len) { fail("cannot stage registry") }
     if os_rename(tmp, dest) != 0 {
         os_unlink(tmp)
         fail("cannot publish registry")
     }
     os_close(lock)
-    return substring(a, index.commit, 8)
+    let suffix = if m.ko { "개)" } else if count == 1 { " package)" } else { " packages)" }
+    return join(a, substring(a, index.commit, 8), join(a, " (", join(a, int_string(a, count), suffix)))
 }

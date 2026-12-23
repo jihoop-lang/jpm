@@ -1,7 +1,7 @@
 import libjihoop.numbers { LINUX_NR_SYMLINKAT }
 import std.directory { open_dir, next_file, close_dir }
 
-// Folio and both compilers locate data relative to the real executable.
+// GUI apps, Folio and both compilers locate data relative to the real executable.
 // Build their bin/ and resource trees inside the same atomic installation.
 struct FileName {
     name: *u8
@@ -87,6 +87,28 @@ fn valid_program(a: *Arena, dir: *u8) -> bool {
     return regular_file(a, file_at(a, dir, "program"))
 }
 
+// Look up the checkout selected by the build, just like `jihoop path`.
+// A GUI application can use any dependency alias and command name.
+fn gui_assets(m: *Manager, p: *App, path: *u8) -> *u8 {
+    let a = m.mem
+    let pr = project_for(a, m.env, path, true, null)
+    if pr.root == null { return null }
+    let url = org_url(a, "gui")
+    if equal(pr.root.name, "gui") {
+        let dir = file_at(a, pr.root.dir, "assets")
+        if equal(p.dep.location, url) || (!p.dep.git && file_kind(a, dir) == DIRECTORY) { return dir }
+    }
+    var d = pr.root.deps
+    while d != null {
+        if d.git && equal(d.location, url) {
+            read_lock(pr)
+            return file_at(a, dependency_directory(pr, pr.root, d.name, d), "assets")
+        }
+        d = d.next
+    }
+    return null
+}
+
 fn bundle(m: *Manager, p: *App, stage: *u8, path: *u8) -> bool {
     let a = m.mem
     let root = package_source(m, p)
@@ -104,11 +126,16 @@ fn bundle(m: *Manager, p: *App, stage: *u8, path: *u8) -> bool {
         (!p.dep.git && equal(p.name, "jihoop-script")))
     let core = equal(p.built, "compiler/main.jhp") && (equal(p.dep.location, org_url(a, "jihoop")) ||
         (!p.dep.git && equal(p.name, "jihoop")))
-    if !folio && !script && !core { return true }
+    let assets = if !folio && !script && !core && p.project != null { gui_assets(m, p, path) } else { null }
+    if !folio && !script && !core && assets == null { return true }
     let dest = file_at(a, stage, "payload")
     if os_mkdir(dest) != 0 || os_mkdir(file_at(a, dest, "bin")) != 0 { return false }
     if os_rename(program, file_at(a, dest, "bin/program")) != 0 ||
         !symlink("payload/bin/program", program) { return false }
+    if assets != null {
+        return file_kind(a, assets) == DIRECTORY &&
+            copy_resource(a, assets, file_at(a, dest, "assets"), block, 0)
+    }
     if folio {
         return copy_resource(a, file_at(a, root, "runtime"), file_at(a, dest, "runtime"), block, 0)
     }

@@ -11,6 +11,7 @@ include "registry.jhp"
 include "store.jhp"
 include "resources.jhp"
 include "build.jhp"
+include "updates.jhp"
 include "tui.jhp"
 include "project.jhp"
 
@@ -20,24 +21,27 @@ fn usage(fd: i64) -> i64 {
   jpm init [DIR]                   Create a Jihoop project
   jpm deps [list]                  Show direct dependencies and locked commits
   jpm deps path NAME               Print a direct dependency directory offline
-  jpm deps add NAME                Add a registry or installed dependency
+  jpm deps add NAME                Use the catalog, an install or jihoop-lang/NAME
   jpm deps add NAME path DIR | git URL [branch BRANCH | tag TAG | rev SHA]
   jpm deps remove NAME             Remove a project dependency
   jpm deps fetch [--offline | --local NAME DIR ...]
   jpm deps update [NAME [--local DIR]]
   jpm doctor                       Check managed commands and library links
   jpm [tui]                        Browse programs in a terminal
-  jpm sync                         Refresh the jihoop-lang registry
+  jpm sync                         Discover jihoop-lang projects and refresh the registry
   jpm search [TEXT]                Search the registry and installed packages
   jpm list                         Show installed programs and libraries
   jpm path NAME                    Print the package source directory
   jpm info NAME                    Show version, source and command
   jpm install SOURCE [OPTIONS]     Install a program or library
+  jpm outdated                     Show changed Git commits without installing
   jpm update NAME [--offline]      Rebuild from the recorded source
+  jpm update --all                 Update changed Git packages, skipping exact pins
   jpm remove NAME                  Remove a managed package
   jpm run NAME [-- ARG ...]        Run without changing PATH
 
-SOURCE is a name, jihoop-lang/REPO, project, .jhp, .jhps or HTTPS/file:/// Git URL.
+SOURCE can be NAME, jihoop-lang/REPO, a project directory, a .jhp or .jhps file,
+or an HTTPS or file:/// Git URL. Unlisted names use jihoop-lang after local paths.
 Options: --name NAME, --entry FILE, --branch BRANCH | --tag TAG | --rev SHA, --offline
 JPM_PREFIX defaults to ~/.local. JPM_CATALOG selects a local catalog.
 `)
@@ -59,7 +63,7 @@ fn info(m: *Manager, p: *App) {
     if p.dep.git && p.dep.selector[0] != 0 {
         println(join(a, "Tracking   ", join(a, p.dep.selector, join(a, " ", p.dep.reference))))
     }
-    if p.built == null && p.entry != null { println(join(a, "Entry      ", p.entry)) }
+    if p.built == null && app_entry(p) != null { println(join(a, "Entry      ", app_entry(p))) }
     if p.built != null {
         println(join(a, "Entry      ", p.built))
         println(join(a, "Version    ", app_version(a, p)))
@@ -81,8 +85,10 @@ fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
         let value = args[i]
         i += 1
         if equal(opt, "--name") && package_name(value) { p.name = value }
-        else if equal(opt, "--entry") && !p.library && package_file(value) { p.entry = value }
-        else if p.dep.git && ((equal(opt, "--rev") && valid_commit(value)) ||
+        else if equal(opt, "--entry") && (!p.library || p.infer_kind) && package_file(value) {
+            p.library = false
+            p.entry = value
+        } else if p.dep.git && ((equal(opt, "--rev") && valid_commit(value)) ||
             ((equal(opt, "--tag") || equal(opt, "--branch")) && valid_ref(value))) {
             p.dep.selector = opt + 2
             p.dep.reference = value
@@ -138,7 +144,9 @@ fn command(argc: i64, argv: **u8) -> i64 {
         info(m, p)
         return 0
     }
-    if equal(cmd, "update") && (argc == 3 || (argc == 4 && equal(argv[3], "--offline"))) {
+    if equal(cmd, "outdated") && argc == 2 { return updates(m, false) }
+    if equal(cmd, "update") && argc == 3 && equal(argv[2], "--all") { return updates(m, true) }
+    if equal(cmd, "update") && (argc == 3 || (argc == 4 && equal(argv[3], "--offline"))) && package_name(argv[2]) {
         m.offline = argc == 4
         println(join(m.mem, "Updated ", install_app(m, null, argv[2])))
         return 0

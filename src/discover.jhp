@@ -1,0 +1,110 @@
+// Use the jsmn header shipped with the pinned Jihoop sources. Only sync
+// queries GitHub. Installation and updates still use the Git transport.
+import "@jihoop/examples/c/json/jsmn.h" as json
+
+fn github_data(m: *Manager, url: *u8, optional: bool) -> *Source {
+    let a = m.mem
+    let path = output_name(a, file_at(a, m.home, "github"))
+    let fd = os_create_private(path)
+    if fd < 0 { fail("cannot stage GitHub response") }
+    var args = ["curl", "-q", "-sS", "--proto", "=https", "--max-time", "30",
+                "--max-filesize", "4194304", "--write-out", "%{http_code}", "--", url, null]
+    let ok = linux_run(a, linux_env(m.env, "PATH"), m.env, &args[0], fd, "jpm sync requires curl on PATH")
+    let data = if os_close(fd) == 0 && ok { read_text_file(a, path) } else { null }
+    os_unlink(path)
+    if data == null || length(data) < 3 { fail(join(a, "cannot read ", url)) }
+    let n = length(data) - 3
+    if optional && equal(data + n, "404") { return null }
+    if !equal(data + n, "200") { fail(join(a, "GitHub returned HTTP ", join(a, data + n, join(a, " for ", url)))) }
+    data[n] = 0
+    let s = alloc_one(Source, a)
+    s.path = url
+    s.data = data
+    s.len = n
+    s.line = 1
+    return s
+}
+
+// Use top-level repository fields only. A nested owner, license or other
+// object must never supply the name. Construct both URLs locally.
+fn github_page(a: *Arena, s: *Source, names: **FileName) -> i64 {
+    var parser = zeroed(json.jsmn_parser)
+    let tokens = alloc_array(json.jsmntok_t, a, 65536)
+    json.jsmn_init(&parser)
+    let n = json.jsmn_parse(&parser, s.data, s.len as u64, tokens, 65536) as i64
+    if n < 1 || tokens[0].type != json.JSMN_ARRAY { fail("invalid GitHub repository list") }
+    var i = 1
+    var count = 0
+    while i < n {
+        if tokens[i].type != json.JSMN_OBJECT || tokens[i].end > tokens[0].end {
+            fail("expected a GitHub repository")
+        }
+        let end = tokens[i].end
+        i += 1
+        count += 1
+        var skip = false
+        var name: *u8 = null
+        while i < n && tokens[i].start < end {
+            if tokens[i].type != json.JSMN_STRING || i + 1 >= n || tokens[i + 1].end > end {
+                fail("invalid GitHub repository field")
+            }
+            let key = substring(a, s.data + (tokens[i].start as i64), (tokens[i].end - tokens[i].start) as i64)
+            i += 1
+            let value = &tokens[i]
+            if equal(key, "name") && value.type == json.JSMN_STRING {
+                name = substring(a, s.data + (value.start as i64), (value.end - value.start) as i64)
+            }
+            if equal(key, "private") || equal(key, "fork") || equal(key, "archived") || equal(key, "disabled") {
+                if value.type != json.JSMN_PRIMITIVE || value.end - value.start != 5 ||
+                   !equal_bytes(s.data + (value.start as i64), "false", 5) { skip = true }
+            }
+            i += 1
+            while i < n && tokens[i].start < value.end { i += 1 }
+        }
+        if name == null { fail("missing GitHub repository name") }
+        if !skip && package_name(name) {
+            let item = alloc_one(FileName, a)
+            item.name = name
+            item.next = *names
+            *names = item
+        }
+    }
+    return count
+}
+
+fn discover(m: *Manager, known: *App, snapshot: *Buffer) -> i64 {
+    let a = m.mem
+    var page = 1
+    var names: *FileName = null
+    while true {
+        let url = join(a, "https://api.github.com/orgs/jihoop-lang/repos?type=public&per_page=100&page=", int_string(a, page))
+        if github_page(a, github_data(m, url, false), &names) < 100 { break }
+        page += 1
+    }
+    var list = known
+    let bundled = bundled_catalog(a)
+    while names != null {
+        let name = names.name
+        names = names.next
+        if find_app(list, name) != null { continue }
+        let url = join(a, "https://raw.githubusercontent.com/jihoop-lang/", join(a, name, "/HEAD/jihoop.jihoop"))
+        let src = github_data(m, url, true)
+        if src == null { continue }
+        let pkg = parse_manifest(a, ".", src)
+        if !has_suffix(pkg.entry, ".jhp") && !has_suffix(pkg.entry, ".jhps") { continue }
+        let p = org_app(a, name)
+        p.library = equal(pkg.entry, "mod.jhp")
+        p.preview = pkg.entry
+        let description = find_app(bundled, name)
+        if description != null && equal(p.dep.location, description.dep.location) {
+            p.about = description.about
+            p.ko = description.ko
+        }
+        add_app(&list, p)
+        write_app(snapshot, p)
+        push(snapshot, '\n')
+    }
+    var count = 0
+    while list != null { count += 1; list = list.next }
+    return count
+}

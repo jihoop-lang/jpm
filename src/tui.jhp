@@ -79,12 +79,12 @@ fn draw_help(f: *ui.Frame, m: *Manager) {
     left(f, col, y + 1, n, tr(m, "jpm   Keyboard shortcuts", "jpm   단축키"), bold(MINT, PANEL))
     left(f, col, y + 3, n, tr(m, "↑ ↓   j k    Move", "↑ ↓   j k    이동"), c)
     left(f, col, y + 4, n, tr(m, "Tab   /      Filter and search", "Tab   /      목록 전환 및 검색"), c)
-    left(f, col, y + 5, n, tr(m, "a            Add path or URL", "a            경로나 URL 추가"), c)
+    left(f, col, y + 5, n, tr(m, "a            Add name, path or URL", "a            이름, 경로 또는 URL로 추가"), c)
     left(f, col, y + 6, n, tr(m, "Enter        Install or update", "Enter        설치 또는 업데이트"), c)
     left(f, col, y + 7, n, tr(m, "x            Exit and run", "x            종료하고 실행"), c)
     left(f, col, y + 8, n, tr(m, "r            Remove", "r            삭제"), c)
     left(f, col, y + 9, n, tr(m, "l            한국어", "l            English"), c)
-    left(f, col, y + 10, n, tr(m, "s            Sync registry", "s            목록 갱신"), c)
+    left(f, col, y + 10, n, tr(m, "s            Discover projects", "s            새 프로젝트 찾기"), c)
     left(f, col, y + 11, n, tr(m, "Esc  Back       q  Quit", "Esc  돌아가기    q  종료"), ink(FAINT, PANEL))
 }
 
