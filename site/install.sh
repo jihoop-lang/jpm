@@ -47,7 +47,7 @@ main() {
         tar -xzf "$work/archive" -C "$work"
         mv -T "$work/$name" "$dest"
     fi
-    [ ! -L "$dest" ] && [ -x "$dest/bin/jpm" ] && [ -x "$dest/bin/jihoop" ] &&
+    [ ! -L "$dest" ] && [ -x "$dest/bin/jpm" ] && [ -x "$dest/bin/jbuild" ] && [ -x "$dest/bin/jihoop" ] &&
         [ -f "$dest/bin/registry.jpm" ] && [ -f "$dest/lib/std/io.jhp" ] ||
         die "Incomplete installation at $dest"
     if [ -z "$old" ]; then

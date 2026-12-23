@@ -5,6 +5,7 @@ struct Manager {
     home: *u8
     apps: *u8
     offline: bool
+    mode: *u8
     ko: bool
 }
 
@@ -13,11 +14,13 @@ struct App {
     dep: Dependency
     library: bool
     entry: *u8
+    primary: bool
     infer_kind: bool
     preview: *u8
     about: *u8
     ko: *u8
-    project: *u8
+    mode: *u8
+    binary: bool
     built: *u8
     version: *u8
     commit: *u8
@@ -157,6 +160,9 @@ fn receipt(a: *Arena, p: *App) -> *Buffer {
     field(b, "\nbuilt ", p.built)
     field(b, " version ", p.version)
     field(b, " commit ", p.commit)
+    field(b, " mode ", p.mode)
+    if p.primary { append_string(b, " primary") }
+    if p.binary { append_string(b, " binary") }
     push(b, '\n')
     return b
 }

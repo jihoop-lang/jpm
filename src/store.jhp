@@ -36,6 +36,13 @@ fn installed(m: *Manager, name: *u8) -> *App {
         p.commit = read_string(r)
         if !valid_commit(p.commit) { error(r.tok, "invalid installed revision") }
     }
+    if token_spelling(r.tok, "mode") {
+        read_next(r)
+        p.mode = read_string(r)
+        if !equal(p.mode, "source") && !equal(p.mode, "binary") { error(r.tok, "invalid install mode") }
+    }
+    if p.dep.git && p.entry != null && token_spelling(r.tok, "primary") { p.primary = true; read_next(r) }
+    if p.dep.git && token_spelling(r.tok, "binary") { p.binary = true; read_next(r) }
     if r.tok.kind != TK_EOF { error(r.tok, "invalid receipt") }
     return p
 }
@@ -81,7 +88,7 @@ fn owned(m: *Manager, name: *u8) -> bool {
 
 fn clear_stage(a: *Arena, stage: *u8) -> bool {
     let payload = file_at(a, stage, "payload")
-    if file_kind(a, payload) == DIRECTORY && (bundled_program(a, stage) || !regular_file(a, file_at(a, stage, "receipt"))) {
+    if file_kind(a, payload) == DIRECTORY && (program_target(a, stage) != null || !regular_file(a, file_at(a, stage, "receipt"))) {
         if !remove_payload(a, payload, 0) { return false }
     }
     os_unlink(file_at(a, stage, "source"))
@@ -100,8 +107,6 @@ fn publish(m: *Manager, p: *App, stage: *u8, updating: bool) -> bool {
     let dir = app_dir(m, p.name)
     let link = file_at(a, m.bin, p.name)
     let target = file_at(a, dir, "program")
-    let saved = receipt(a, p)
-    if !new_file(file_at(a, stage, "receipt"), saved.data, saved.len) { return false }
     if updating {
         // RENAME_EXCHANGE leaves the previous installation in stage.
         if !p.library && (!owned(m, p.name) || !valid_program(a, dir)) { return false }

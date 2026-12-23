@@ -8,13 +8,13 @@ Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native Li
 `jpm` for a keyboard-driven browser built with
 [jihoop-lang/tui](https://github.com/jihoop-lang/tui), or use the CLI.
 The [registry](registry.jpm) opens offline. You can install a project by
-repository name before it appears there. jpm fetches the source, reads
-`jihoop.jihoop` and runs `jihoop build -O3` or `jihoop-script build -O3`.
-The compiler resolves dependencies using the project's `jihoop.lock`.
+repository name before it appears there. jpm installs GitHub release
+packages or asks [jbuild](https://github.com/jihoop-lang/jbuild) to build
+from source. It manages downloads, installation records and command links.
 
 ## Install on Linux
 
-Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). Use Linux x86-64 or ARM64 with Git, curl, tar, gzip and GNU coreutils.
+Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). Use Linux x86-64 or ARM64 with Git, curl, GNU tar, gzip and GNU coreutils.
 
 ```sh
 curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
@@ -23,16 +23,50 @@ jpm install jsh
 jsh
 ```
 
-The installer checks SHA-256 and links `~/.local/bin/jpm`. It includes a registry snapshot and a private compiler. Run the installer again to upgrade. For a jpm-managed installation, use `jpm update jpm`.
+The installer checks SHA-256 and links `~/.local/bin/jpm`. It includes a
+registry snapshot, jbuild and a Jihoop compiler for private use. Run the
+installer again to upgrade. For a jpm-managed installation, use `jpm update jpm`.
 
 To run jsh in its own window, install [jterm](https://github.com/jihoop-lang/jterm).
-You need a Wayland or X11 desktop, Vulkan 1.1 and libxkbcommon. jpm bundles
-the fonts from the same gui revision used to build the terminal.
+You need a Wayland or X11 desktop, Vulkan 1.1 and libxkbcommon. The package
+includes the fonts from the locked gui revision. Only display tests need jway.
 
 ```sh
 jpm install jterm
 jterm -e jsh
 ```
+
+## Choose a binary or source
+
+For a program in `jihoop-lang`, jpm resolves the requested Git commit and
+looks for a Linux package for that commit and CPU in the latest GitHub
+release. With `--tag` it checks that tag's release. It verifies the SHA-256,
+archive contents, package identity, revision and executable architecture
+before switching commands. A binary install skips the source checkout,
+jbuild and the compilers. Git is needed to resolve moving references.
+
+If the release has no checksum for this build, jpm asks `jbuild stage` to
+prepare one host installation. A download or validation error stops the
+install and preserves the previous command. Choose a method explicitly
+on install or when updating a single package.
+
+```sh
+jpm install jterm --source
+jpm info jterm
+jpm update jterm --binary
+```
+
+`--binary` requires a matching release. `--source` skips release requests.
+The selected method is saved for future updates. Use `--auto` to restore
+automatic selection. `jpm info NAME` shows the installed format and saved method.
+Local paths, other Git hosts, `--entry` overrides and additional commands
+such as `jlogs` always use source. A registry entry for its repository's
+main command, such as `jihoop-script`, can use a release when the packaged
+entry matches. Jihoop's existing standalone releases use a different format,
+so jpm builds Jihoop from source. Libraries remain source checkouts.
+The program's `jihoop.jihoop`, `jihoop.lock` and optional `release.jbuild`
+determine what jbuild stages. It skips development targets and test fixtures.
+See [the recipe guide](https://github.com/jihoop-lang/jbuild#install-a-program-or-publish-a-release).
 
 ## Build from source
 
@@ -47,7 +81,7 @@ when updating jpm or installing GUI programs.
 git clone https://github.com/jihoop-lang/jihoop.git
 git clone https://github.com/jihoop-lang/jbuild.git
 ./jbuild/bootstrap
-export PATH="$PWD/jbuild/out:$PATH"
+export PATH="$PWD/jbuild/out:$PWD/jihoop/out:$PATH"
 git clone https://github.com/jihoop-lang/jpm.git
 cd jpm
 jbuild build
@@ -62,6 +96,7 @@ out/jpm
 | a | Type or paste a name, local path or Git URL |
 | s | Discover public projects and refresh the registry |
 | Enter | Install or update the selection |
+| Tab during confirmation | Cycle through Auto, Binary and Source for eligible programs |
 | r | Remove the selected command |
 | y or n | Confirm or cancel a change |
 | x | Leave the browser and run the installed program |
@@ -159,7 +194,8 @@ After `jpm install libmath`, compilers installed by jpm can resolve
 `jihoop add libmath path "$(jpm path libmath)"` in a project. The path
 follows updates and is local to your machine. For a portable dependency,
 follow the [libmath instructions](https://github.com/jihoop-lang/libmath#use-the-package).
-`jpm path tui` also gives you the source directory for the tui library.
+Use `jpm path tui` to locate a source checkout. For a binary installation
+without cached sources, first run `jpm update tui --source`.
 
 ## Sources and updates
 
@@ -182,20 +218,17 @@ shares a catalog name.
 `jpm outdated` compares installed commits with their Git branches, tags
 or default HEAD, even when the package version has stayed the same.
 It prints one line per change without downloading the new source.
-`jpm update --all` builds just those changes, starting with `jihoop` and
-`jihoop-script` when they have updates. Both commands skip local paths and
+`jpm update --all` installs just those changes, starting with `jihoop`,
+`jihoop-script` and `jbuild` when they have updates. Both commands skip local paths and
 exact `--rev` pins. Each package is published separately. On a failure,
 jpm keeps its previous installation, continues with the others and exits
 with a nonzero status.
 
-`jpm update NAME` always rebuilds the recorded source, including a local
-path. A moving Git reference is refreshed. The new source supplies its
-own manifest entry and dependency pins. An explicit `--entry` or
-`--rev` stays fixed. `--offline` on install or single-package update
-also tells the compiler to use cached dependencies. Offline Git installs
-need a cached `--rev`. Offline updates use the installed commit.
-Only install sources you trust. The compiler resolves project dependencies
-as on a normal build, and installed programs run with your privileges.
+`jpm update NAME` refreshes a moving reference or rebuilds a local path.
+An explicit `--entry` or `--rev` stays fixed. With `--offline`, jpm
+rechecks cached binaries and source builds use cached dependencies.
+Offline Git installs need a cached `--rev`. Offline updates use the installed
+commit. Only install packages you trust. Installed programs run with your privileges.
 
 ## Configuration
 
@@ -203,7 +236,10 @@ as on a normal build, and installed programs run with your privileges.
   Commands in `bin/` point into `share/jpm/apps/NAME/`. An update exchanges
   the installed directory and its receipt only after staging succeeds.
   Treat Git checkouts under `share/jpm/sources/` as read-only. Installed
-  source libraries use them. Removing a package keeps its source tree.
+  source libraries use them. Removal keeps source trees and verified
+  archives under `share/jpm/binaries/` for offline reuse.
+- `JBUILD` selects the builder for source installations. Otherwise jpm
+  checks beside its executable, then its managed jbuild, then PATH.
 - `JIHOOP` and `JIHOOP_SCRIPT` select the compilers. Otherwise jpm checks
   its managed compilers, beside its executable, then PATH. For development, `jbuild build` also
   recognizes sibling checkouts of both compilers.
@@ -227,6 +263,9 @@ Run `jbuild test install/rollback` for just that case or `jbuild test install` f
 Run `jbuild test` with Jihoop Script to check the CLI, Git registry and
 package updates in temporary prefixes. The terminal tests use the
 [shared PTY driver](https://github.com/jihoop-lang/tui/tree/main/testing) from tui.
+`jbuild test release` uses local Git repositories and simulated downloads.
 With jterm, gui and tui checked out alongside jpm, `jbuild test workspace/jterm`
-installs jterm from a clean Git mirror with the packaged compiler and
-checks an offline rebuild. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+checks a clean source install and an offline rebuild without jway.
+`jbuild test workspace/installer` repeats this with private development
+tools locally and with the actual website installer in Pages CI.
+See [LICENSE](LICENSE) and [NOTICE](NOTICE).

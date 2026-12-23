@@ -1,23 +1,31 @@
 // Reuse the compiler's non-interactive, hook-free Git client. The cache is
 // keyed by full commit and shared by different tools from the same repository.
-fn checkout(m: *Manager, p: *App) -> *u8 {
+fn select_revision(m: *Manager, p: *App) -> *u8 {
     let a = m.mem
     let d = &p.dep
-    let cache = file_at(a, m.home, "sources")
-    make_dir(a, cache)
-    let env = git_environment(a, m.env, false)
     var id = p.commit
     if equal(d.selector, "rev") { id = d.reference }
     else if p.latest != null { id = p.latest }
-    else if !m.offline { id = remote_id(a, env, cache, d.location, requested_ref(a, d)) }
+    else if !m.offline {
+        id = remote_id(a, git_environment(a, m.env, false), m.home, d.location, requested_ref(a, d))
+    }
     if id == null {
         if m.offline { fail("offline Git installs need a cached --rev") }
         fail(join(a, "cannot resolve Git revision for ", d.location))
     }
+    p.latest = id
+    return id
+}
+
+fn checkout(m: *Manager, p: *App) -> *u8 {
+    let a = m.mem
+    let id = select_revision(m, p)
+    let cache = file_at(a, m.home, "sources")
+    make_dir(a, cache)
     let dir = file_at(a, cache, id)
     if file_kind(a, dir) == 0 {
         if m.offline { fail("Git revision unavailable offline") }
-        if !checkout_git(a, env, cache, d.location, id, id) { fail("Git checkout failed") }
+        if !checkout_git(a, git_environment(a, m.env, false), cache, p.dep.location, id, id) { fail("Git checkout failed") }
     }
     if file_kind(a, dir) != DIRECTORY { fail("invalid Git cache") }
     let head = checkout_id(a, dir)
@@ -64,7 +72,7 @@ fn app_source_path(m: *Manager, p: *App) -> *u8 {
     return package_source(m, p)
 }
 
-fn resolve_app(m: *Manager, p: *App) -> *u8 {
+fn resolve_app(m: *Manager, p: *App) {
     let a = m.mem
     var path = p.dep.location
     if p.dep.git { path = checkout(m, p) }
@@ -77,7 +85,6 @@ fn resolve_app(m: *Manager, p: *App) -> *u8 {
         if src == null && p.entry == null { fail("expected jihoop.jihoop or --entry FILE") }
         let pkg = parse_manifest(a, root, src)
         if p.name == null && p.entry == null { p.name = pkg.name }
-        p.project = pkg.name
         p.version = pkg.version
         if p.infer_kind && p.entry == null { p.library = equal(pkg.entry, "mod.jhp") }
         p.built = if p.entry == null { pkg.entry } else { p.entry }
@@ -101,39 +108,54 @@ fn resolve_app(m: *Manager, p: *App) -> *u8 {
         p.name = substring(a, file, length(file) - if script { 5 } else { 4 })
     }
     if !package_name(p.name) { fail("invalid command name, use --name NAME") }
-    return path
 }
 
-fn build_app(m: *Manager, p: *App, path: *u8, output: *u8) -> bool {
+// Pass the selected tools to jbuild without adding the whole prefix to
+// PATH. An unrelated command installed by the user must not shadow Git.
+fn adjacent_tool(m: *Manager, name: *u8) -> *u8 {
     let a = m.mem
-    let tool = app_kind(p)
-    let script = equal(tool, "jihoop-script")
-    let override = linux_env(m.env, if script { "JIHOOP_SCRIPT=" } else { "JIHOOP=" })
-    var search = linux_env(m.env, "PATH=")
-    var exe = tool
-    if override != null {
-        exe = final_component(override)
-        if exe != override { search = dir_name(a, override) }
-    } else {
-        let self = linux_link(a, "/proc/self/exe")
-        if self != null {
-            let dir = dir_name(a, self)
-            search = if search == null { dir } else { join(a, dir, join(a, ":", search)) }
-        }
+    let exe = linux_link(a, "/proc/self/exe")
+    if exe != null {
+        let file = file_at(a, dir_name(a, exe), name)
+        if stat_kind(a, file, true) == REGULAR_FILE { return file }
     }
-    if override == null && owned(m, tool) && installed(m, tool) != null {
-        search = if search == null { m.bin } else { join(a, m.bin, join(a, ":", search)) }
+    return null
+}
+
+fn managed_tool(m: *Manager, name: *u8) -> *u8 {
+    if owned(m, name) && installed(m, name) != null { return file_at(m.mem, m.bin, name) }
+    return null
+}
+
+fn compiler_tool(m: *Manager, name: *u8) -> *u8 {
+    let tool = managed_tool(m, name)
+    return if tool != null { tool } else { adjacent_tool(m, name) }
+}
+
+fn stage_source(m: *Manager, p: *App, dest: *u8) -> bool {
+    let a = m.mem
+    // The bundled builder can upgrade a managed jbuild that predates stage.
+    var exe = linux_env(m.env, "JBUILD")
+    if exe == null { exe = adjacent_tool(m, "jbuild") }
+    if exe == null { exe = managed_tool(m, "jbuild") }
+    if exe == null { exe = "jbuild" }
+    let search = if final_component(exe) == exe { linux_env(m.env, "PATH") } else { dir_name(a, exe) }
+    var n = 0
+    while m.env[n] != null { n += 1 }
+    let env = alloc_array(*u8, a, n + 3)
+    var i = 0
+    if linux_env(m.env, "JIHOOP") == null {
+        let tool = compiler_tool(m, "jihoop")
+        if tool != null { env[i] = join(a, "JIHOOP=", tool); i += 1 }
     }
-    let args = alloc_array(*u8, a, 8)
-    args[0] = exe
-    args[1] = "build"
-    args[2] = "-O3"
-    args[3] = path
-    args[4] = "-o"
-    args[5] = output
-    if m.offline { args[6] = "--offline" }
-    let hint = if script { "install jihoop-script or set JIHOOP_SCRIPT" } else { "install jihoop or set JIHOOP" }
-    return linux_run(a, search, m.env, args, 1, hint)
+    if linux_env(m.env, "JIHOOP_SCRIPT") == null {
+        let tool = compiler_tool(m, "jihoop-script")
+        if tool != null { env[i] = join(a, "JIHOOP_SCRIPT=", tool); i += 1 }
+    }
+    copy_array(*u8, env + i, m.env, n)
+    var args = [final_component(exe), "-C", package_source(m, p), "stage", "--dest", dest,
+                "--entry", p.built, "--name", p.name, if m.offline { "--offline" } else { null }, null]
+    return linux_run(a, search, env, &args[0], 1, "source installation needs jbuild on PATH or JBUILD")
 }
 
 fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
@@ -150,10 +172,39 @@ fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
     return item.name
 }
 
+// Parsing a damaged package can exit. The parent owns the lock and
+// the staging directory, and only publishes after the worker succeeds.
+fn prepare_install(m: *Manager, p: *App, stage: *u8, asset: *Artifact) -> bool {
+    let a = m.mem
+    let pid = os_fork()
+    if pid == 0 {
+        if p.library {
+            if !symlink(package_source(m, p), file_at(a, stage, "source")) { fail("cannot stage library") }
+        } else {
+            let dest = file_at(a, stage, "payload")
+            if asset != null { unpack_release(m, asset, stage, dest) }
+            else if !stage_source(m, p, dest) { exit(1) }
+            link_payload(m, p, stage, if asset == null { p.name } else { asset.repo })
+            if asset != null { cache_release(m, asset, stage) }
+        }
+        let saved = receipt(a, p)
+        if !new_file(file_at(a, stage, "receipt"), saved.data, saved.len) { fail("cannot stage receipt") }
+        exit(0)
+    }
+    return worker_ok(pid)
+}
+
 fn install_locked(m: *Manager, item: *App, updating: bool) {
     let a = m.mem
     if updating && !item.library && !owned(m, item.name) { fail("refusing to update a missing or unrelated command") }
-    let path = resolve_app(m, item)
+    if m.mode != null { item.mode = if equal(m.mode, "auto") { null } else { m.mode } }
+    let asset = find_release(m, item)
+    item.binary = asset != null
+    if asset == null { resolve_app(m, item) }
+    else {
+        if item.name == null { item.name = asset.repo }
+        item.commit = item.latest
+    }
     let name = item.name
     if !updating {
         if installed(m, name) != null { fail(join(a, "already installed, use jpm update ", name)) }
@@ -161,16 +212,9 @@ fn install_locked(m: *Manager, item: *App, updating: bool) {
     }
     let stage = output_name(a, file_at(a, m.home, "install"))
     if os_mkdir(stage) != 0 { fail("cannot create build directory") }
-    let out = file_at(a, stage, "program")
-    if item.library {
-        if !symlink(package_source(m, item), file_at(a, stage, "source")) {
-            clear_stage(a, stage)
-            fail("cannot stage library")
-        }
-    } else if !build_app(m, item, path, out) || file_kind(a, out) != REGULAR_FILE ||
-        !bundle(m, item, stage, path) {
-        clear_stage(a, stage)
-        fail(join(a, "build failed for ", name))
+    if !prepare_install(m, item, stage, asset) {
+        discard_stage(a, m.env, stage)
+        fail(join(a, if asset == null { "build failed for " } else { "binary installation failed for " }, name))
     }
     if !publish(m, item, stage, updating) {
         clear_stage(a, stage)

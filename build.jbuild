@@ -2,9 +2,12 @@
 toolchain "."
 
 build {
-    exec "${jihoop}" "build" "-O3"
+    exec "${jihoop}" "build" "-O0"
     // Let a checkout install apps without changing PATH or replacing user links.
     exec "sh" "-eu" "-c" `
+        if [ ! -e "out/jbuild" ] && [ ! -L "out/jbuild" ]; then
+            ln -s "$JBUILD" "out/jbuild"
+        fi
         for tool in jihoop jihoop-script; do
             if [ -x "../$tool/out/$tool" ] && [ ! -e "out/$tool" ] && [ ! -L "out/$tool" ]; then
                 ln -s "../../$tool/out/$tool" "out/$tool"
@@ -12,7 +15,7 @@ build {
         done`
 }
 
-target site "Build the registry website and both Linux installers" {
+target site "Preview the registry website and build both Linux installers on GitHub Actions" {
     needs build
     env "JIHOOP" "${jihoop}"
     exec "./site/build"
@@ -25,15 +28,22 @@ fixture tools {
 }
 
 include "tests/packages.jtest"
+include "tests/release.jtest"
 include "tests/catalog.jtest"
 
-group site "Local downloads and installer" optional {
+group site "Registry preview and CI installers" optional {
     before { needs site }
-    test checksums "Verify both Linux tarballs" {
-        cwd "out/site/dist/downloads"
-        exec "sha256sum" "-c" "SHA256SUMS"
+    test checksums "Link to published checksums locally and verify both archives in CI" {
+        exec "sh" "-eu" "-c" `
+            if [ "$${GITHUB_ACTIONS:-}" = true ]; then
+                cd out/site/dist/downloads
+                sha256sum -c SHA256SUMS
+            else
+                test ! -e out/site/preview/downloads
+                grep -F 'href="https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS"' out/site/preview/index.html
+            fi`
     }
-    test installer "Reject corrupt upgrades, preserve unrelated commands and install apps offline" {
+    test installer "Check preview links locally and exercise installer upgrades and offline builds in CI" {
         exec "./tests/site"
     }
 }

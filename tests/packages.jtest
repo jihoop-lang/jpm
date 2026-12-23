@@ -63,6 +63,30 @@ group install "Local applications, atomic updates and command ownership" {
             assert("Version    2" in check(["info", "demo"]))
         `
     }
+    test legacy "Upgrade both older executable layouts without losing the existing command link" {
+        script `
+            installed()
+            let app = prefix + "/share/jpm/apps/demo"
+            let link = command(["readlink", demo])
+            for layout in ["plain", "bundled"] {
+                unlink(app + "/program")
+                unlink(app + "/payload/package.jbuild")
+                if layout == "plain" {
+                    command(["mv", app + "/payload/bin/demo", app + "/program"])
+                    command(["rmdir", app + "/payload/bin", app + "/payload"])
+                } else {
+                    command(["mv", app + "/payload/bin/demo", app + "/payload/bin/program"])
+                    command(["ln", "-s", "payload/bin/program", app + "/program"])
+                }
+                assert("ok   demo" in check(["doctor"]))
+                assert(check(["run", "demo"]) == "first\n")
+                check(["update", "demo", "--offline"])
+                assert(command(["readlink", demo]) == link && is_file(app + "/payload/package.jbuild"))
+                assert(check(["run", "demo"]) == "first\n")
+            }
+            for name in listdir(prefix + "/share/jpm") { assert(!name.starts_with("install.tmp.")) }
+        `
+    }
     test ownership "Refuse to remove, replace or run a command after another file takes its place" {
         script `
             let path = installed()
@@ -132,6 +156,7 @@ group install "Local applications, atomic updates and command ownership" {
             command(["mkdir", "-p", "folio/runtime/starter", "folio/src"])
             write_text(work + "/folio/jihoop.jihoop", `package "folio" { entry "src/main.jhp" }`)
             write_text(work + "/folio/src/main.jhp", `fn main() -> i64 { 19 }`)
+            write_text(work + "/folio/release.jbuild", `tree "runtime" "runtime"`)
             let template = work + "/folio/runtime/starter/index.html"
             write_text(template, "old")
             check(["install", work + "/folio"])
@@ -151,6 +176,8 @@ group install "Local applications, atomic updates and command ownership" {
         script `
             check(["install", root, "--offline"])
             assert("libmath" in check(["run", "jpm", "--", "search"]))
+            let files = prefix + "/share/jpm/apps/jpm/payload"
+            for file in ["LICENSE", "NOTICE"] { command(["cmp", root + "/" + file, files + "/" + file]) }
             check(["remove", "jpm"])
         `
     }
@@ -198,15 +225,15 @@ group git "Local branches, tags and immutable revisions" {
             check(["update", "--all", "--offline"], 2)
         `
     }
-    test toolchain "Update managed compilers before earlier alphabetic names that use them" {
+    test toolchain "Update managed compilers and jbuild before earlier alphabetic names that use them" {
         script `
-            for tool in ["jihoop-script", "jihoop"] {
+            for tool in ["jbuild", "jihoop-script", "jihoop"] {
                 check(["install", url, "--branch", "main", "--name", tool])
             }
             project(work + "/repo", "new")
             publish("repo")
             let names = [row.split_once("\t")[0] for row in check(["update", "--all"]).trim().split("\n")]
-            assert(names == ["Updated jihoop", "Updated jihoop-script", "Updated demo"])
+            assert(names == ["Updated jihoop", "Updated jihoop-script", "Updated jbuild", "Updated demo"])
             assert(check(["run", "demo"]) == "new\n")
         `
     }

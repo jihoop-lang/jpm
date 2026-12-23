@@ -129,7 +129,11 @@ fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
     left(f, col, top, w - 13, p.name, bold(INK, PANEL))
     right(f, col, top, w, status, ink(if ready { MINT } else { FAINT }, PANEL))
     let kind = if p.library { tr(m, "Library", "라이브러리") } else { app_kind(p) }
-    let details = if ready { join(a, kind, join(a, "  ·  ", app_version(a, p))) } else { kind }
+    var details = if ready { join(a, kind, join(a, "  ·  ", app_version(a, p))) } else { kind }
+    if ready && !p.library {
+        details = join(a, details, if p.binary { tr(m, "  ·  Binary", "  ·  바이너리") }
+            else { tr(m, "  ·  Source", "  ·  소스") })
+    }
     if h >= 4 { left(f, col, top + 1, w, details, ink(IRIS, PANEL)) }
     if h < 8 {
         left(f, col, y + h - 1, w, describe(m, p), ink(FAINT, PANEL))
@@ -180,6 +184,13 @@ fn draw_actions(f: *ui.Frame, v: *View) {
         color = if equal(v.action, "remove") { CORAL } else { GOLD }
         action = join(a, action_text(v), join(a, "  ", v.subject))
         keys = tr(m, "y  Confirm    n / Esc  Cancel", "y  확인    n / Esc  취소")
+        if v.method != null {
+            let method = if equal(v.method, "source") { tr(m, "Source", "소스") }
+                else if equal(v.method, "binary") { tr(m, "Binary", "바이너리") } else { tr(m, "Auto", "자동") }
+            let hint = if w < 48 { tr(m, "y Yes  n No  Tab ", "y 확인  n 취소  Tab ") }
+                else { tr(m, "y Confirm   n Cancel   Tab Method  ", "y 확인   n 취소   Tab 설치 방식  ") }
+            keys = join(a, hint, method)
+        }
     } else if v.mode == BUSY {
         let spin = "◐◓◑◒"
         action = join(a, substring(a, spin + (ui.millis() / 100 % 4) * 3, 3), join(a, "  ", join(a, action_text(v), "…")))

@@ -1,5 +1,5 @@
 // Use the jsmn header shipped with the pinned Jihoop sources. Only sync
-// queries GitHub. Installation and updates still use the Git transport.
+// queries the organization index. Release downloads also use HTTPS.
 import "@jihoop/examples/c/json/jsmn.h" as json
 
 fn github_data(m: *Manager, url: *u8, optional: bool) -> *Source {
@@ -7,9 +7,9 @@ fn github_data(m: *Manager, url: *u8, optional: bool) -> *Source {
     let path = output_name(a, file_at(a, m.home, "github"))
     let fd = os_create_private(path)
     if fd < 0 { fail("cannot stage GitHub response") }
-    var args = ["curl", "-q", "-sS", "--proto", "=https", "--max-time", "30",
+    var args = ["curl", "-q", "-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "30",
                 "--max-filesize", "4194304", "--write-out", "%{http_code}", "--", url, null]
-    let ok = linux_run(a, linux_env(m.env, "PATH"), m.env, &args[0], fd, "jpm sync requires curl on PATH")
+    let ok = linux_run(a, linux_env(m.env, "PATH"), m.env, &args[0], fd, "GitHub downloads require curl on PATH")
     let data = if os_close(fd) == 0 && ok { read_text_file(a, path) } else { null }
     os_unlink(path)
     if data == null || length(data) < 3 { fail(join(a, "cannot read ", url)) }

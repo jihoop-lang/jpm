@@ -26,6 +26,17 @@ exec "$TEST_GIT" "$@"
 set -eu
 for url do :; done
 case "$url" in
+    https://github.com/jihoop-lang/*/releases/*)
+        printf '%s\n' "$url" >> "$TEST_ORG/downloads"
+        if [ -f "$TEST_ORG/error" ]; then printf 503; exit; fi
+        file="$TEST_ORG/${url##*/}"
+        case "$url" in
+            *.sha256)
+                if [ ! -f "$file" ]; then printf 404; exit; fi
+                cat "$file" ;;
+            *.tar.gz) exec cat "$file" ;;
+            *) exit 1 ;;
+        esac ;;
     https://api.github.com/orgs/jihoop-lang/repos\?type=public\&per_page=100\&page=*)
         cat "$TEST_ORG/page-${url##*=}" ;;
     https://raw.githubusercontent.com/jihoop-lang/*/HEAD/jihoop.jihoop)

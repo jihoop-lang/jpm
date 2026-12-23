@@ -1,4 +1,4 @@
-// The jihoop-lang registry. Each package is built from the named repository.
+// The jihoop-lang registry. Each repository identifies releases and source.
 app "folio" git "https://github.com/jihoop-lang/folio.git" branch "main"
     about "Build static sites from Markdown." ko "마크다운으로 정적 웹사이트를 만듭니다."
 app "gui" git "https://github.com/jihoop-lang/gui.git" branch "main"

@@ -10,6 +10,7 @@ include "catalog.jhp"
 include "registry.jhp"
 include "store.jhp"
 include "resources.jhp"
+include "binary.jhp"
 include "build.jhp"
 include "updates.jhp"
 include "tui.jhp"
@@ -35,14 +36,16 @@ fn usage(fd: i64) -> i64 {
   jpm info NAME                    Show version, source and command
   jpm install SOURCE [OPTIONS]     Install a program or library
   jpm outdated                     Show changed Git commits without installing
-  jpm update NAME [--offline]      Rebuild from the recorded source
+  jpm update NAME [OPTIONS]        Update the recorded installation
   jpm update --all                 Update changed Git packages, skipping exact pins
   jpm remove NAME                  Remove a managed package
   jpm run NAME [-- ARG ...]        Run without changing PATH
 
 SOURCE can be NAME, jihoop-lang/REPO, a project directory, a .jhp or .jhps file,
 or an HTTPS or file:/// Git URL. Unlisted names use jihoop-lang after local paths.
-Options: --name NAME, --entry FILE, --branch BRANCH | --tag TAG | --rev SHA, --offline
+Install: --name NAME, --entry FILE, --branch BRANCH | --tag TAG | --rev SHA
+Install/update: --auto | --binary | --source, --offline
+Use a matching GitHub release when available or stage the source with jbuild.
 JPM_PREFIX defaults to ~/.local. JPM_CATALOG selects a local catalog.
 `)
     return if fd == 1 { 0 } else { 2 }
@@ -68,9 +71,24 @@ fn info(m: *Manager, p: *App) {
         println(join(a, "Entry      ", p.built))
         println(join(a, "Version    ", app_version(a, p)))
         if p.commit != null { println(join(a, "Commit     ", p.commit)) }
+        if !p.library {
+            println(if p.binary { "Installed  binary" } else { "Installed  source" })
+            if release_candidate(m, p) {
+                println(join(a, "Method     ", if p.mode == null { "auto" } else { p.mode }))
+            }
+        }
         if p.library { println(join(a, "Library    ", app_source_path(m, p))) }
         else { println(join(a, "Command    ", file_at(a, m.bin, p.name))) }
     } else { println("Not installed") }
+}
+
+fn install_option(m: *Manager, opt: *u8) -> bool {
+    if equal(opt, "--offline") && !m.offline { m.offline = true; return true }
+    if (equal(opt, "--source") || equal(opt, "--binary") || equal(opt, "--auto")) && m.mode == null {
+        m.mode = opt + 2
+        return true
+    }
+    return false
 }
 
 fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
@@ -80,7 +98,7 @@ fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
     while i < n {
         let opt = args[i]
         i += 1
-        if equal(opt, "--offline") { m.offline = true; continue }
+        if install_option(m, opt) { continue }
         if i >= n { return usage(2) }
         let value = args[i]
         i += 1
@@ -88,6 +106,7 @@ fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
         else if equal(opt, "--entry") && (!p.library || p.infer_kind) && package_file(value) {
             p.library = false
             p.entry = value
+            p.primary = false
         } else if p.dep.git && ((equal(opt, "--rev") && valid_commit(value)) ||
             ((equal(opt, "--tag") || equal(opt, "--branch")) && valid_ref(value))) {
             p.dep.selector = opt + 2
@@ -129,7 +148,11 @@ fn command(argc: i64, argv: **u8) -> i64 {
     if equal(cmd, "path") && argc == 3 {
         let p = installed(m, argv[2])
         if p == null { fail("not installed") }
-        println(app_source_path(m, p))
+        let path = app_source_path(m, p)
+        if p.binary && file_kind(m.mem, path) != DIRECTORY {
+            fail(join(m.mem, "source not cached, use jpm update ", join(m.mem, p.name, " --source")))
+        }
+        println(path)
         return 0
     }
     if equal(cmd, "info") && argc == 3 {
@@ -146,8 +169,12 @@ fn command(argc: i64, argv: **u8) -> i64 {
     }
     if equal(cmd, "outdated") && argc == 2 { return updates(m, false) }
     if equal(cmd, "update") && argc == 3 && equal(argv[2], "--all") { return updates(m, true) }
-    if equal(cmd, "update") && (argc == 3 || (argc == 4 && equal(argv[3], "--offline"))) && package_name(argv[2]) {
-        m.offline = argc == 4
+    if equal(cmd, "update") && argc >= 3 && package_name(argv[2]) {
+        var i = 3
+        while i < argc {
+            if !install_option(m, argv[i]) { return usage(2) }
+            i += 1
+        }
         println(join(m.mem, "Updated ", install_app(m, null, argv[2])))
         return 0
     }

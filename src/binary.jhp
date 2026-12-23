@@ -1,0 +1,171 @@
+// Only an exact Git revision and the host architecture can select a
+// release. A missing checksum means no such build. Other errors are fatal.
+struct Artifact {
+    repo: *u8
+    name: *u8
+    url: *u8
+    cache: *u8
+    checksum: *u8
+    cached: bool
+}
+
+fn release_candidate(m: *Manager, p: *App) -> bool {
+    return !p.library && (p.entry == null || p.primary) && org_package(m.mem, p)
+}
+
+fn find_release(m: *Manager, p: *App) -> *Artifact {
+    let a = m.mem
+    if p.mode != null && equal(p.mode, "source") { return null }
+    let required = p.mode != null && equal(p.mode, "binary")
+    if !release_candidate(m, p) {
+        if required { fail("--binary needs a jihoop-lang program without an entry override") }
+        return null
+    }
+    let id = select_revision(m, p)
+    let repo = final_component(p.dep.location)
+    let asset = alloc_one(Artifact, a)
+    asset.repo = substring(a, repo, length(repo) - 4)
+    let stem = join(a, asset.repo, join(a, "-", id))
+    asset.name = join(a, stem, join(a, "-", join(a, arch_name(HOST_TARGET), "-linux.tar.gz")))
+    let parent = file_at(a, m.home, "binaries")
+    asset.cache = file_at(a, parent, asset.name)
+    if file_kind(a, parent) == DIRECTORY && file_kind(a, asset.cache) == DIRECTORY {
+        asset.cached = true
+        let file = file_at(a, asset.cache, "sha256")
+        if !regular_file(a, file) { fail("missing cached checksum") }
+        asset.checksum = read_text_file(a, file)
+    } else if !m.offline {
+        let base = join(a, "https://github.com/jihoop-lang/", join(a, asset.repo, "/releases/"))
+        let route = if equal(p.dep.selector, "tag") { join(a, "download/", p.dep.reference) } else { "latest/download" }
+        asset.url = join(a, base, file_at(a, route, asset.name))
+        let data = github_data(m, join(a, asset.url, ".sha256"), true)
+        if data == null && !required { return null }
+        if data == null { fail(join(a, "no matching GitHub release for ", asset.name)) }
+        asset.checksum = data.data
+    } else {
+        if required { fail(join(a, "binary unavailable offline: ", asset.name)) }
+        return null
+    }
+    let line = asset.checksum
+    if line == null || length(line) < 67 || !equal(line + 64, join(a, "  ", join(a, asset.name, "\n"))) {
+        fail("invalid release checksum")
+    }
+    var i = 0
+    while i < 64 {
+        if !ascii_digit(line[i]) && (line[i] < 'a' || line[i] > 'f') { fail("invalid release checksum") }
+        i += 1
+    }
+    return asset
+}
+
+fn archive_digest(m: *Manager, path: *u8, checksum: *u8) -> bool {
+    let a = m.mem
+    let fd = os_memfd("jpm-sha256")
+    if fd < 0 { return false }
+    var args = ["sha256sum", "--zero", "--", path, null]
+    let bytes = alloc(a, 64)
+    let ok = linux_run(a, "/usr/bin:/bin", m.env, &args[0], fd, "cannot run sha256sum") &&
+        os_read_at(fd, bytes, 64, 0) == 64 && equal_bytes(bytes, checksum, 64)
+    os_close(fd)
+    return ok
+}
+
+// Verify the actual ELF64 program before updating the command link. The
+// release filename and the descriptor also carry the architecture.
+fn host_executable(a: *Arena, path: *u8) -> bool {
+    let fd = os_open(path)
+    if fd < 0 { return false }
+    let h = alloc(a, 64)
+    let n = os_read_at(fd, h, 64, 0)
+    os_close(fd)
+    let machine = if HOST_TARGET == X86_64 { 62 } else { 183 }
+    return n == 64 && h[0] == 127 && equal_bytes(h + 1, "ELF", 3) &&
+        h[4] == 2 && h[5] == 1 && h[6] == 1 && h[16] == 2 && h[17] == 0 &&
+        (h[18] as i64) == machine && h[19] == 0
+}
+
+// Inspect GNU tar's numeric, escaped listing before extraction. The jbuild
+// tree contains only directories and regular files. Reject link targets,
+// special modes, traversal, and trees larger than the installer can clean.
+fn safe_tree(a: *Arena, path: *u8, env: **u8) -> bool {
+    let fd = os_memfd("jpm-contents")
+    if fd < 0 { return false }
+    var args = ["tar", "--numeric-owner", "--utc", "--quoting-style=escape", "-tvzf", path, null]
+    let ok = linux_run(a, "/usr/bin:/bin", env, &args[0], fd, "cannot run GNU tar")
+    let info = os_fd_info(fd)
+    if !ok || info.status != 0 || info.size < 1 || info.size > 4194304 { os_close(fd); return false }
+    let data = alloc(a, info.size + 1)
+    let n = os_read_at(fd, data, info.size, 0)
+    os_close(fd)
+    if n != info.size { return false }
+    var total = 0
+    var pos = 0
+    while pos < n {
+        let dir = data[pos] == 'd'
+        if !dir && data[pos] != '-' { return false }
+        if dir && (pos + 4 > n || !equal_bytes(data + pos, "drwx", 4)) { return false }
+        // mode, numeric owner/group, byte count, UTC date, UTC time
+        var field = 0
+        while field < 5 {
+            let start = pos
+            var size = 0
+            while pos < n && data[pos] != ' ' && data[pos] != 10 {
+                if field == 0 && (data[pos] == 's' || data[pos] == 'S' || data[pos] == 't' || data[pos] == 'T') {
+                    return false
+                }
+                if field == 2 {
+                    if !ascii_digit(data[pos]) || size > 268435456 { return false }
+                    size = size * 10 + (data[pos] as i64) - 48
+                }
+                pos += 1
+            }
+            if pos == start || pos == n || data[pos] != ' ' { return false }
+            if field == 2 {
+                total += size
+                if total > 268435456 { return false }
+            }
+            while data[pos] == ' ' { pos += 1 }
+            field += 1
+        }
+        let start = pos
+        var depth = 0
+        while pos < n && data[pos] != 10 {
+            if data[pos] == '/' { depth += 1 }
+            pos += 1
+        }
+        if pos == n || pos == start || depth > 36 { return false }
+        let end = if dir && data[pos - 1] == '/' { pos - 1 } else { pos }
+        let name = substring(a, data + start, end - start)
+        if !(dir && equal(name, ".")) && !package_file(name) { return false }
+        pos += 1
+    }
+    return true
+}
+
+fn unpack_release(m: *Manager, asset: *Artifact, stage: *u8, dest: *u8) {
+    let a = m.mem
+    let dir = if asset.cached { asset.cache } else { file_at(a, stage, "download") }
+    let path = file_at(a, dir, "archive")
+    if !asset.cached {
+        make_dir(a, dir)
+        let fd = os_create_private(path)
+        if fd < 0 { fail("cannot stage release download") }
+        var args = ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                    "--max-time", "120", "--max-filesize", "67108864", "--", asset.url, null]
+        let ok = linux_run(a, linux_env(m.env, "PATH"), m.env, &args[0], fd, "binary installation requires curl")
+        if os_close(fd) != 0 || !ok { fail("release download failed") }
+        init_file(a, file_at(a, dir, "sha256"), asset.checksum)
+    }
+    if !regular_file(a, path) || !archive_digest(m, path, asset.checksum) { fail("release checksum mismatch") }
+    var env = ["PATH=/usr/bin:/bin", "LC_ALL=C", null]
+    if !safe_tree(a, path, &env[0]) { fail("invalid release archive") }
+    if os_mkdir(dest) != 0 { fail("cannot stage release") }
+    var args = ["tar", "--no-same-owner", "--no-same-permissions", "--keep-old-files", "-xzf", path, "-C", dest, null]
+    if !linux_run(a, "/usr/bin:/bin", &env[0], &args[0], 1, "cannot run GNU tar") { fail("cannot extract release") }
+}
+
+fn cache_release(m: *Manager, asset: *Artifact, stage: *u8) {
+    if asset.cached { return }
+    make_dir(m.mem, dir_name(m.mem, asset.cache))
+    if os_rename(file_at(m.mem, stage, "download"), asset.cache) != 0 { fail("cannot cache release") }
+}

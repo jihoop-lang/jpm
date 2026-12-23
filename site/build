@@ -4,37 +4,47 @@ cd "$(dirname "$0")/.."
 export LC_ALL=C
 umask 022
 if [ -z "${JBUILD:-}" ]; then exec jbuild build site; fi
-compiler=${JIHOOP:?use jbuild build site}
 version=$(out/jpm --version | cut -d' ' -f2)
-core=$("$compiler" path jihoop)
 mkdir -p out/site
-work=$(mktemp -d out/site/build.XXXXXXXX)
+work=$(mktemp -d "$PWD/out/site/build.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 dest=$work/dist
 cp -R site/public "$dest"
-mkdir "$dest/downloads"
 cp LICENSE "$dest/LICENSE.txt"
-# Standalone jpm finds this private compiler next to /proc/self/exe.
-for arch in x86_64 aarch64; do
-    name=jpm-v$version-$arch-linux
-    root=$work/$name
-    mkdir -p "$root/bin"
-    "$compiler" build --offline -O3 --target "$arch" src/main.jhp -o "$root/bin/jpm"
-    "$compiler" build --offline -O3 --target "$arch" "$core/compiler/main.jhp" -o "$root/bin/jihoop"
-    cp registry.jpm "$root/bin/"
-    cp -R "$core/lib" LICENSE NOTICE "$root/"
-    cp "$core/LICENSE" "$root/LICENSE-jihoop"
-    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
-        --format=gnu -cf "$work/archive.tar" -C "$work" "$name"
-    gzip -n -9 -c "$work/archive.tar" > "$dest/downloads/$name.tar.gz"
-done
-(cd "$dest/downloads" && sha256sum *.tar.gz > SHA256SUMS)
-digest() { awk -v arch="$1" 'index($2, arch "-linux.tar.gz") { print $1 }' "$dest/downloads/SHA256SUMS"; }
-sed -e "s/@VERSION@/$version/g" -e "s/@X86_64@/$(digest x86_64)/" -e "s/@AARCH64@/$(digest aarch64)/" site/install.sh > "$dest/install.sh"
+output=out/site/preview
+base=https://jihoop-lang.github.io/jpm/
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    output=out/site/dist
+    base=
+    compiler=${JIHOOP:?use jbuild build site}
+    builder=${JBUILD_SOURCE:?use the jbuild setup action}
+    core=$("$compiler" path jihoop)
+    mkdir "$dest/downloads"
+    # A first install can build from source without changing the user's PATH.
+    # The builder is the same checkout used by the setup action.
+    for arch in x86_64 aarch64; do
+        name=jpm-v$version-$arch-linux
+        root=$work/$name
+        "$JBUILD" stage --offline --target "$arch" --dest "$root"
+        "$JBUILD" -C "$builder" stage --offline --target "$arch" --dest "$work/builder-$arch"
+        "$JBUILD" -C "$core" stage --offline --target "$arch" --dest "$work/compiler-$arch" \
+            --entry compiler/main.jhp --name jihoop
+        cp "$work/builder-$arch/bin/jbuild" "$work/compiler-$arch/bin/jihoop" "$root/bin/"
+        cp -R "$core/lib" "$root/"
+        cp "$core/LICENSE" "$root/LICENSE-jihoop"
+        cp "$builder/LICENSE" "$root/LICENSE-jbuild"
+        tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
+            --format=gnu -cf "$work/archive.tar" -C "$work" "$name"
+        gzip -n -9 -c "$work/archive.tar" > "$dest/downloads/$name.tar.gz"
+    done
+    (cd "$dest/downloads" && sha256sum *.tar.gz > SHA256SUMS)
+    digest() { awk -v arch="$1" 'index($2, arch "-linux.tar.gz") { print $1 }' "$dest/downloads/SHA256SUMS"; }
+    sed -e "s/@VERSION@/$version/g" -e "s/@X86_64@/$(digest x86_64)/" -e "s/@AARCH64@/$(digest aarch64)/" site/install.sh > "$dest/install.sh"
+fi
 # Use the real catalog parser and ignore this builder's personal installs.
 for lang in en ko; do
-    JPM_LANG=$lang JPM_PREFIX="$PWD/$work/prefix" JPM_CATALOG="$PWD/registry.jpm" out/jpm search > "$work/$lang"
+    JPM_LANG=$lang JPM_PREFIX="$work/prefix" JPM_CATALOG="$PWD/registry.jpm" out/jpm search > "$work/$lang"
 done
 awk -F '\t' '
 function escape(s) {
@@ -47,7 +57,7 @@ NR==FNR {ko[$1]=escape($4); next}
     printf "<li><div><strong>%s</strong> <small>%s</small><p data-ko=\"%s\">%s</p></div>", escape($1), $2, ko[$1], escape($4)
     printf "<button class=\"copy\"><code>%s</code><svg aria-hidden=\"true\"><use href=\"#copy\"/></svg></button></li>\n",escape(cmd)
 }' "$work/ko" "$work/en" > "$work/items"
-sed -e "s/@VERSION@/$version/g" -e "/@PACKAGES@/r $work/items" -e '/@PACKAGES@/d' site/home.html > "$dest/index.html"
-if [ -d out/site/dist ]; then mv out/site/dist "$work/old"; fi
-mv "$dest" out/site/dist
-echo "Built out/site/dist for jpm $version"
+sed -e "s|@BASE@|$base|g" -e "s/@VERSION@/$version/g" -e "/@PACKAGES@/r $work/items" -e '/@PACKAGES@/d' site/home.html > "$dest/index.html"
+if [ -d "$output" ]; then mv "$output" "$work/old"; fi
+mv "$dest" "$output"
+echo "Built $output for jpm $version"

@@ -1,0 +1,47 @@
+// Tiny GitHub download fixtures. Never invoke the CI release command.
+import "client.jhps" { work, command, publish, project }
+import "registry.jhps" { org, local_org, official }
+
+pub let repo = org + "/demo.git"
+pub let arch = env("HOST_ARCH")
+pub let home = official.JPM_PREFIX + "/share/jpm"
+pub let payload = home + "/apps/demo/payload"
+pub let tree = work + "/files"
+
+pub fn source(text = "source", version = "1") {
+    project(repo, text, version)
+    publish(repo)
+}
+
+pub fn setup() {
+    local_org()
+    command(["mkdir", "-p", tree + "/bin", tree + "/assets"])
+    source()
+}
+
+pub fn filename(id) { "demo-" + id + "-" + arch + "-linux.tar.gz" }
+
+pub fn package(id, text = "binary", version = "1", cpu = arch, revision = null, invalid = false) {
+    let commit = if revision == null { id } else { revision }
+    let info = 'package "demo" { entry "app.jhp" version "' + version + '" }\narch "' + cpu + '"\ncommit "' + commit + '"\n'
+    write_text(tree + "/package.jbuild", info)
+    let app = work + "/download"
+    project(app, text, version)
+    command([env("JBUILD"), "-C", app, "build", "--offline", "-o", tree + "/bin/demo"])
+    if invalid { write_text(tree + "/bin/demo", "not an ELF file") }
+    write_text(tree + "/assets/message", text)
+    command(["chmod", "700", tree + "/bin/demo"])
+    let name = filename(id)
+    let path = org + "/" + name
+    command(["tar", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0",
+             "--numeric-owner", "--mode=u=rwX,go=rX", "-czf", path, "-C", tree, "."])
+    let hash = command(["sha256sum", path]).split_once(" ")[0]
+    write_text(path + ".sha256", hash + "  " + name + "\n")
+    path
+}
+
+pub fn no_tools() {
+    official.JBUILD = work + "/no-builder"
+    official.JIHOOP = work + "/no-compiler"
+    official.JIHOOP_SCRIPT = work + "/no-script"
+}

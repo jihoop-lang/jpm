@@ -1,0 +1,196 @@
+group release "Verified GitHub releases and source selection" {
+    before {
+        use tools
+        env "HOST_ARCH" "${arch}"
+        prelude `
+            import "testing/client.jhps" { command, work, check, git, offline }
+            import "testing/registry.jhps" { org, official, jpm }
+            import "testing/releases.jhps" { repo, home, payload, tree, setup, source, filename, package, no_tools }
+            let first = setup()
+        `
+    }
+    test binary "Install the exact revision and resources without a source checkout, jbuild or compilers" {
+        script `
+            package(first)
+            no_tools()
+            jpm(["install", "demo"])
+            assert(jpm(["run", "demo"]) == "binary\n")
+            assert(!exists(home + "/sources"))
+            assert("source not cached" in jpm(["path", "demo"], 1))
+            let info = jpm(["info", "demo"])
+            assert("Installed  binary" in info && first in info && "Version    1" in info)
+            let url = "https://github.com/jihoop-lang/demo/releases/latest/download/" + filename(first)
+            assert(read_text(org + "/downloads") == url + ".sha256\n" + url + "\n")
+            assert(read_text(payload + "/assets/message") == "binary")
+            check(["update", "demo", "--offline"], 0, offline(official))
+            jpm(["remove", "demo"])
+            assert(!exists(payload))
+            check(["install", "demo", "--rev", first, "--offline", "--binary"], 0, offline(official))
+            assert(jpm(["run", "demo"]) == "binary\n")
+        `
+    }
+    test tag "Use the requested tag and keep the release executable name under an alias" {
+        script `
+            git(repo, "tag", "-a", "v1", "-m", "release")
+            package(first)
+            source("later")
+            no_tools()
+            jpm(["install", "demo", "--name", "alias", "--tag", "v1", "--binary"])
+            assert(jpm(["run", "alias"]) == "binary\n")
+            assert("/releases/download/v1/" + filename(first) in read_text(org + "/downloads"))
+            assert(first in jpm(["info", "alias"]))
+        `
+    }
+    test primary "Match the registry entry for the main program and keep overrides source-only" {
+        script `
+            package(first)
+            official.JPM_CATALOG = work + "/apps"
+            let repo_entry = ' git "https://github.com/jihoop-lang/demo.git" entry "app.jhp"\n'
+            write_text(official.JPM_CATALOG, 'app "demo"' + repo_entry + 'app "extra"' + repo_entry)
+            no_tools()
+            jpm(["install", "extra", "--binary"], 1)
+            jpm(["install", "demo", "--entry", "app.jhp", "--binary"], 1)
+            assert(!exists(org + "/downloads"))
+            jpm(["install", "demo", "--binary"])
+            assert(jpm(["run", "demo"]) == "binary\n")
+            check(["update", "demo", "--offline"], 0, offline(official))
+            jpm(["remove", "demo"])
+            write_text(official.JPM_CATALOG, 'app "demo"' + repo_entry.replace("app.jhp", "other.jhp"))
+            assert("entry mismatch" in jpm(["install", "demo", "--binary"], 1))
+            assert(jpm(["list"]) == "" && !exists(home + "/sources"))
+        `
+    }
+    test source "An explicit source install and update use jbuild without any release request" {
+        script `
+            package(first)
+            jpm(["install", "demo", "--source"])
+            assert(jpm(["run", "demo"]) == "source\n")
+            assert("Installed  source" in jpm(["info", "demo"]))
+            jpm(["update", "demo"])
+            assert(!exists(org + "/downloads"))
+            jpm(["update", "demo", "--binary"])
+            assert(jpm(["run", "demo"]) == "binary\n")
+            jpm(["update", "demo", "--source", "--offline"])
+            assert(jpm(["run", "demo"]) == "source\n")
+        `
+    }
+    test auto "Restore automatic selection and allow a later commit with no release to build from source" {
+        script `
+            package(first)
+            jpm(["install", "demo", "--source"])
+            assert("Method     source" in jpm(["info", "demo"]))
+            jpm(["update", "demo", "--auto"])
+            assert("Method     auto" in jpm(["info", "demo"]))
+            assert(jpm(["run", "demo"]) == "binary\n")
+            source("new", "2")
+            jpm(["update", "demo"])
+            assert(jpm(["run", "demo"]) == "new\n")
+            assert("Installed  source" in jpm(["info", "demo"]))
+            jpm(["update", "demo", "--source", "--auto"], 2)
+        `
+    }
+    test missing "Only a missing release permits automatic fallback, and binary-only installs never compile" {
+        script `
+            assert("no matching GitHub release" in jpm(["install", "demo", "--binary"], 1))
+            assert(!exists(home + "/sources"))
+            jpm(["install", "demo"])
+            assert(jpm(["run", "demo"]) == "source\n")
+            assert(first in jpm(["path", "demo"]))
+            jpm(["remove", "demo"])
+            write_text(org + "/error", "503")
+            assert("HTTP 503" in jpm(["install", "demo"], 1))
+            assert(jpm(["list"]) == "")
+        `
+    }
+    test rollback "A failed digest check leaves the old command, assets, receipt and cache usable" {
+        script `
+            package(first)
+            jpm(["install", "demo"])
+            let next = source("new", "2")
+            let path = package(next, "new", "2")
+            write_text(path, "corrupted")
+            assert("checksum mismatch" in jpm(["update", "demo"], 1))
+            assert(first in jpm(["info", "demo"]))
+            assert(read_text(payload + "/assets/message") == "binary")
+            assert(jpm(["run", "demo"]) == "binary\n")
+            assert(!exists(home + "/sources") && !exists(home + "/binaries/" + filename(next)))
+            for name in listdir(home) { assert(!name.starts_with("install.tmp.")) }
+            package(next, "new", "2")
+            assert("Updated demo" in jpm(["update", "--all"]))
+            assert(jpm(["run", "demo"]) == "new\n")
+        `
+    }
+    test cache "Recheck cached archives offline and keep the installed program on corruption" {
+        script `
+            package(first)
+            jpm(["install", "demo", "--binary"])
+            let saved = read_text(org + "/downloads")
+            write_text(home + "/binaries/" + filename(first) + "/archive", "damaged")
+            let error = check(["update", "demo", "--offline"], 1, offline(official))
+            assert("checksum mismatch" in error)
+            assert(jpm(["run", "demo"]) == "binary\n")
+            assert(read_text(org + "/downloads") == saved && !exists(home + "/sources"))
+        `
+    }
+    test private "Use the builder beside jpm when upgrading an older managed builder" {
+        script `
+            jpm(["install", repo, "--name", "jbuild", "--source", "--offline"])
+            official.pop("JBUILD", null)
+            jpm(["update", "jbuild", "--offline"])
+            assert(jpm(["run", "jbuild"]) == "source\n")
+        `
+    }
+    test identity "Reject mislabeled architecture, revision, tag version and checksum filename" {
+        script `
+            package(first, cpu="wasm32")
+            assert("architecture mismatch" in jpm(["install", "demo"], 1))
+            package(first, revision="0123456789012345678901234567890123456789")
+            assert("revision mismatch" in jpm(["install", "demo"], 1))
+            git(repo, "tag", "v1")
+            let path = package(first, version="2")
+            assert("version mismatch" in jpm(["install", "demo", "--tag", "v1"], 1))
+            write_text(path + ".sha256", read_text(path + ".sha256").replace(filename(first), "other"))
+            assert("invalid release checksum" in jpm(["install", "demo"], 1))
+            assert(jpm(["list"]) == "" && !exists(home + "/sources"))
+        `
+    }
+    test program "Reject a corrupt executable even if the descriptor names the correct host" {
+        script `
+            package(first, invalid=true)
+            assert("native Linux executable" in jpm(["install", "demo"], 1))
+            assert(jpm(["list"]) == "" && !exists(home + "/sources"))
+        `
+    }
+    test link "Reject a link in a checksummed archive before publishing it" {
+        script `
+            command(["ln", "-s", work, tree + "/outside"])
+            package(first)
+            assert("invalid release archive" in jpm(["install", "demo"], 1))
+            assert(jpm(["list"]) == "" && !exists(home + "/sources"))
+        `
+    }
+    test builder "Pass the entry, alias, destination and offline selection as literal jbuild arguments" {
+        script `
+            let path = work + "/build tool"
+            write_text(path, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$LOG\"\nexit 1\n")
+            command(["chmod", "700", path])
+            official.LOG = work + "/log"
+            official.JBUILD = path
+            assert("build failed" in jpm(["install", repo, "--name", "custom", "--offline"], 1))
+            let argv = read_text(official.LOG).trim().split("\n")
+            assert(argv[:4] == ["-C", repo, "stage", "--dest"])
+            assert(argv[4].starts_with(home + "/install.tmp.") && argv[4].ends_with("/payload"))
+            assert(argv[5:] == ["--entry", "app.jhp", "--name", "custom", "--offline"])
+            assert(jpm(["list"]) == "")
+        `
+    }
+    test options "Conflicting delivery modes and binary requests for a path fail without publishing" {
+        script `
+            jpm(["install", repo, "--binary", "--source"], 2)
+            jpm(["install", repo, "--binary"], 1)
+            jpm(["install", "demo", "--binary", "--entry", "app.jhp"], 1)
+            jpm(["install", "demo", "--binary", "--offline", "--rev", first], 1)
+            assert(jpm(["list"]) == "" && !exists(org + "/downloads"))
+        `
+    }
+}

@@ -19,6 +19,7 @@ struct View {
     only: bool
     query: *u8, input: *u8
     action: *u8, subject: *u8
+    method: *u8
     pid: i64, pipe: i64
     log: *u8, used: i64
     notice: *u8, failed: bool
@@ -107,6 +108,7 @@ fn begin_job(v: *View, term: *ui.Session) {
         os_close(empty)
         os_close(output)
         var name = v.subject
+        v.m.mode = v.method
         if equal(v.action, "sync") { name = sync_registry(v.m) }
         else if equal(v.action, "remove") { remove_app(v.m, name) }
         else if equal(v.action, "update") { install_app(v.m, null, name); }
@@ -181,6 +183,7 @@ fn edit_input(v: *View, k: *ui.Key) {
         if !search && n > 0 {
             v.subject = s
             v.action = "install"
+            v.method = null
             v.mode = CONFIRM
         } else { v.mode = BROWSE }
         return
@@ -214,6 +217,10 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
     if v.mode == CONFIRM {
         if c == 'y' as i64 && k.mods == 0 { begin_job(v, t) }
         else if c == 'n' as i64 || c == ui.ESCAPE { v.mode = BROWSE }
+        else if c == ui.TAB && v.method != null {
+            v.method = if equal(v.method, "auto") { "binary" }
+                else if equal(v.method, "binary") { "source" } else { "auto" }
+        }
         return true
     }
     v.notice = null
@@ -221,6 +228,7 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
     else if c == 's' as i64 {
         v.action = "sync"
         v.subject = "jihoop-lang"
+        v.method = null
         v.mode = CONFIRM
     }
     else if c == '?' as i64 { v.mode = HELP }
@@ -241,6 +249,10 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
             (c == 'i' as i64 && p.built == null) || (c == 'u' as i64 && p.built != null) {
             v.subject = p.name
             v.action = if c == 'r' as i64 { "remove" } else if p.built == null { "install" } else { "update" }
+            v.method = null
+            if c != 'r' as i64 && release_candidate(v.m, p) {
+                v.method = if p.mode == null { "auto" } else { p.mode }
+            }
             v.mode = CONFIRM
         }
         if v.index < 0 { v.index = 0 }

@@ -1,0 +1,3 @@
+copy "registry.jpm" "bin/registry.jpm"
+copy "LICENSE" "LICENSE"
+copy "NOTICE" "NOTICE"

@@ -20,14 +20,19 @@ fn update_one(m: *Manager, item: *App) -> bool {
         install_locked(m, item, true)
         exit(0)
     }
+    return worker_ok(pid)
+}
+
+fn worker_ok(pid: i64) -> bool {
+    if pid < 0 { return false }
     var status = 0
     var result = os_wait(pid, &status)
     while result == -4 { result = os_wait(pid, &status) }
     return result == pid && status == 0
 }
 
-// Build tools can supply a newer standard library to the rest of the batch.
-fn compiler_first(head: **App, name: *u8) {
+// Refresh the tools before any package that may need them for a source build.
+fn tool_first(head: **App, name: *u8) {
     var at = head
     while *at != null && !equal((*at).name, name) { at = &(*at).next }
     if *at == null || at == head { return }
@@ -42,8 +47,9 @@ fn updates(m: *Manager, apply: bool) -> i64 {
     let lock = if apply { lock_store(m) } else { -1 }
     var list = applications(m, false)
     if apply {
-        compiler_first(&list, "jihoop-script")
-        compiler_first(&list, "jihoop")
+        tool_first(&list, "jbuild")
+        tool_first(&list, "jihoop-script")
+        tool_first(&list, "jihoop")
     }
     var p = list
     var status = 0

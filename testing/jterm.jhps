@@ -1,0 +1,77 @@
+// Only copy files needed to install the real terminal. The development
+// plan still references a missing test file and a missing compositor.
+import "client.jhps" { root, work, command, publish, offline }
+import "registry.jhps" { org, official, local_org }
+import "@std/testing.jhps" { run_checked }
+
+fn private_tools() {
+    if env("GITHUB_ACTIONS") == "true" {
+        let downloads = root + "/out/site/dist/downloads"
+        let archives = [f for f in listdir(downloads) if f.ends_with("-" + env("HOST_ARCH") + "-linux.tar.gz")]
+        assert(len(archives) == 1)
+        command(["tar", "-xzf", downloads + "/" + archives[0], "--strip-components=1"])
+    } else {
+        // Exercise tool lookup with development binaries. Only CI makes
+        // installer archives, so a stale download can never enter this test.
+        let core = run_checked([official.JIHOOP, "path", "jihoop"], {"cwd": root}).stdout.trim()
+        mkdir(work + "/bin")
+        command(["cp", root + "/out/jpm", root + "/registry.jpm", work + "/bin"])
+        command(["cp", official.JBUILD, work + "/bin/jbuild"])
+        command(["cp", official.JIHOOP, work + "/bin/jihoop"])
+        command(["cp", "-R", core + "/lib", work + "/lib"])
+    }
+    for name in ["JBUILD", "JIHOOP", "JIHOOP_LIB", "JIHOOP_SCRIPT"] { official.pop(name, null) }
+    work + "/bin/jpm"
+}
+
+pub fn terminal(installer) {
+    local_org()
+    let repo = org + "/jterm.git"
+    let siblings = env().get("JPM_WORKSPACE", root + "/..")
+    mkdir(repo)
+    for name in ["gui", "tui"] {
+        command(["ln", "-s", siblings + "/" + name, org + "/" + name + ".git"])
+    }
+    let src = siblings + "/jterm/"
+    let files = ["src", "jihoop.jihoop", "jihoop.lock", "build.jbuild", "release.jbuild", "LICENSE"]
+    command(["cp", "-R"] + [src + f for f in files] + [repo])
+    if !installer {
+        mkdir(repo + "/testing")
+        command(["cp", src + "testing/jihoop.jihoop", repo + "/testing"])
+        assert("dep jway " in read_text(repo + "/testing/jihoop.jihoop"))
+    }
+    let id = publish(repo)
+    let pm = if installer { private_tools() } else { root + "/out/jpm" }
+    official.pop("JIHOOP_GUI_ASSETS", null)
+    official.PATH = org + ":/usr/bin:/bin"
+    if installer {
+        command([pm, "install", "jterm", "--source"], official)
+        assert(!exists(org + "/downloads"))
+    } else {
+        command([pm, "install", "jterm"], official)
+        let url = "https://github.com/jihoop-lang/jterm/releases/latest/download/jterm-" + id
+        assert(read_text(org + "/downloads") == url + "-" + env("HOST_ARCH") + "-linux.tar.gz.sha256\n")
+    }
+    let details = command([pm, "info", "jterm"], official)
+    assert(id in details && "Installed  source" in details)
+    let checkout = command([pm, "path", "jterm"], official).trim()
+    let lock = read_text(src + "jihoop.lock")
+    assert(read_text(checkout + "/jihoop.lock") == lock)
+    let compiler = if installer { work + "/bin/jihoop" } else { official.JIHOOP }
+    let options = {"cwd": checkout, "env": offline(official)}
+    let gui = run_checked([compiler, "path", "gui"], options).stdout.trim()
+    let tui = run_checked([compiler, "path", "tui"], options).stdout.trim()
+    let deps = checkout + "/.jihoop/deps"
+    assert(sorted([deps + "/" + file for file in listdir(deps)]) == sorted([gui, tui]))
+    assert(!exists(checkout + "/out") && !exists(checkout + "/testing/.jihoop"))
+    let payload = official.JPM_PREFIX + "/share/jpm/apps/jterm/payload"
+    assert(sorted(listdir(payload)) == ["LICENSE", "assets", "bin", "package.jbuild"])
+    command(["cmp", src + "LICENSE", payload + "/LICENSE"])
+    for file in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
+        assert(file_size(payload + "/assets/" + file) > 0)
+        command(["cmp", gui + "/assets/" + file, payload + "/assets/" + file])
+    }
+    assert(command([pm, "run", "jterm", "--", "--version"], offline(official)).starts_with("jterm "))
+    command([pm, "update", "jterm", "--offline"], offline(official))
+    assert("[-e PROGRAM" in command([official.JPM_PREFIX + "/bin/jterm", "--help"], offline(official)))
+}

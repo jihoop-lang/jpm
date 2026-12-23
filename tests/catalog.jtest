@@ -123,6 +123,7 @@ group registry "Organization registry and local Git mirrors" {
                 write_text(gui + "/assets/OFL.txt", "license")
                 publish(gui)
             }
+            write_text(term + "/release.jbuild", `tree "@graphics/assets" "assets"`)
             fn terminal(gui_rev) {
                 write_text(term + "/jihoop.jihoop", `package "jterm" { version "1"; entry "main.jhp" }
             dep graphics git "https://github.com/jihoop-lang/gui.git" rev "` + gui_rev + `"
@@ -213,39 +214,21 @@ group registry "Organization registry and local Git mirrors" {
 }
 
 group workspace "Source installs from sibling repositories" optional {
-    test jterm "Build a clean jterm checkout with the shipped compiler, Git pins and fonts" {
-        needs site
+    before {
+        use tools
         env "HOST_ARCH" "${arch}"
+    }
+    test jterm "Fall back to the two locked terminal dependencies while its test manifest names a missing compositor" {
         script `
-            import "testing/client.jhps" { root, work, command, publish, offline }
-            import "testing/registry.jhps" { org, official, local_org }
-            local_org()
-            let repo = org + "/jterm.git"
-            mkdir(repo)
-            for name in ["gui", "tui"] {
-                command(["ln", "-s", root + "/../" + name, org + "/" + name + ".git"])
-            }
-            let src = root + "/../jterm/"
-            command(["cp", "-R", src + "src", src + "jihoop.jihoop", src + "jihoop.lock", repo])
-            let id = publish(repo)
-            let downloads = root + "/out/site/dist/downloads"
-            let archives = [f for f in listdir(downloads) if f.ends_with("-" + env("HOST_ARCH") + "-linux.tar.gz")]
-            assert(len(archives) == 1)
-            command(["tar", "-xzf", downloads + "/" + archives[0], "--strip-components=1"])
-            for name in ["JIHOOP", "JIHOOP_LIB", "JIHOOP_GUI_ASSETS"] { official.pop(name, null) }
-            official.PATH = org + ":/usr/bin:/bin"
-            let pm = work + "/bin/jpm"
-            command([pm, "install", "jterm"], official)
-            assert(id in command([pm, "info", "jterm"], official))
-            let checkout = command([pm, "path", "jterm"], official).trim()
-            assert(read_text(checkout + "/jihoop.lock") == read_text(src + "jihoop.lock"))
-            let assets = official.JPM_PREFIX + "/share/jpm/apps/jterm/payload/assets/"
-            for file in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
-                assert(file_size(assets + file) > 0)
-            }
-            assert(command([pm, "run", "jterm", "--", "--version"], offline(official)).starts_with("jterm "))
-            command([pm, "update", "jterm", "--offline"], offline(official))
-            assert("[-e PROGRAM" in command([official.JPM_PREFIX + "/bin/jterm", "--help"], offline(official)))
+            import "testing/jterm.jhps" { terminal }
+            terminal(false)
+        ` timeout 30
+    }
+    test installer "Install jterm using only tools beside jpm, using the packaged tools in CI" {
+        needs site
+        script `
+            import "testing/jterm.jhps" { terminal }
+            terminal(true)
         ` timeout 30
     }
 }
@@ -340,6 +323,39 @@ group terminal "Interactive package management in a private PTY" {
             import "@tui/testing/terminal.jhps" { session, frame_reader, send }
             import "@tui/testing/pty.jhp" { modes, resize, send_signal }
         `
+    }
+    test method "Choose a release, cancel a change, and switch to a source update in the browser" {
+        env "HOST_ARCH" "${arch}"
+        script `
+            import "testing/registry.jhps" { official, jpm }
+            import "testing/releases.jhps" { setup, package }
+            let first = setup()
+            package(first)
+            write_text(work + "/apps", 'app "demo" git "https://github.com/jihoop-lang/demo.git"\n')
+            official.JPM_CATALOG = work + "/apps"
+            fn interact(fd, slave, pid, writer) {
+                let until = frame_reader(fd)
+                until(b"Enter  Install")
+                send(fd, b"\r")
+                until(b"Auto")
+                send(fd, b"\t")
+                until(b"Binary")
+                send(fd, b"y")
+                until(b"Installed demo")
+                assert(jpm(["run", "demo"]) == "binary\n")
+                send(fd, b"\r\t")
+                until(b"Source")
+                send(fd, b"n")
+                until(b"Enter  Update")
+                assert("Method     binary" in jpm(["info", "demo"]))
+                send(fd, b"\r\ty")
+                until(b"Updated demo")
+                send(fd, b"q")
+            }
+            session(90, 25, interact, argv=[root + "/out/jpm"], env=official, cwd=work)
+            assert("Method     source" in jpm(["info", "demo"]))
+            assert(jpm(["run", "demo"]) == "source\n")
+        ` timeout 20
     }
     test discover "Sync the open browser and install a newly discovered project" {
         script `

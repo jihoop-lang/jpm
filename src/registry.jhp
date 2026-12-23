@@ -20,6 +20,10 @@ fn read_catalog(a: *Arena, s: *Source, official: bool) -> *App {
         let site = r.tok
         let item = read_app(r, dir)
         if official && !org_package(a, item) { error(site, "expected a jihoop-lang GitHub repository") }
+        // A repository's main command may have a nested manifest. Other
+        // commands from that repository use their own source entries.
+        item.primary = item.entry != null && !item.library && item.dep.git &&
+            equal(item.dep.location, org_url(a, item.name))
         add_app(&list, item)
     }
     if official && list == null { fail("empty jihoop-lang registry") }
