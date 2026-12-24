@@ -8,11 +8,43 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     page=out/site/dist/index.html
     base=
 fi
-grep -qF 'jpm install jem' "$page"
+if grep -E '(href|id)="#?(packages|projects)"|type="search"|@[A-Z_]+@' "$page"; then
+    echo 'Unexpected catalog or unexpanded template in the installation guide' >&2
+    exit 1
+fi
+grep -qF 'id="downloads"' "$page"
+for os in linux macos windows; do
+    grep -qF "href=\"#$os\"" "$page"
+    section=$JBUILD_TMP/$os.html
+    sed -n "/<section id=\"$os\"/,/<\\/section>/p" "$page" > "$section"
+    grep -qF "href=\"${base}downloads/SHA256SUMS\"" "$section"
+    # Match the actual text copied from the code block, including line breaks.
+    commands=$JBUILD_TMP/$os.commands
+    sed -n '/<pre><code>/,/<\/code><\/pre>/ {
+        s|.*<pre><code>||
+        s|</code></pre>.*||
+        s/&amp;/\&/g
+        p
+    }' "$section" > "$commands"
+    grep -qE 'jpm(\.exe)? doctor' "$commands"
+    for guide in README.md README.ko.md; do
+        case "$(cat "$guide")" in
+            *"$(cat "$commands")"*) ;;
+            *) echo "The $os commands differ from $guide" >&2; exit 1 ;;
+        esac
+    done
+done
+grep -qF "href=\"${base}install.sh\"" "$JBUILD_TMP/linux.html"
+sh -n "$JBUILD_TMP/linux.commands"
+sh -n "$JBUILD_TMP/macos.commands"
+grep -qF 'curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh' "$JBUILD_TMP/linux.commands"
+grep -qF 'shasum -a 256 -c -' "$JBUILD_TMP/macos.commands"
+grep -qF 'Get-FileHash' "$JBUILD_TMP/windows.commands"
 for target in aarch64-macos x86_64-windows; do
     name=jpm-v$version-$target
-    grep -qF "href=\"${base}downloads/$name.tar.gz\"" "$page"
-    for guide in README.md README.ko.md; do grep -qF "$name" "$guide"; done
+    section=$JBUILD_TMP/${target#*-}.html
+    grep -qF "href=\"${base}downloads/$name.tar.gz\"" "$section"
+    grep -qF "$name" "$JBUILD_TMP/${target#*-}.commands"
     if [ "${GITHUB_ACTIONS:-}" = true ]; then
         case "$target" in
             *-windows) ext=.exe ;;
@@ -29,13 +61,6 @@ for target in aarch64-macos x86_64-windows; do
 done
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
     test ! -e out/site/preview/install.sh
-    grep -qF 'href="https://jihoop-lang.github.io/jpm/install.sh"' "$page"
-    grep -qF 'jpm install jterm' "$page"
-    grep -qF 'jpm install jbuild' "$page"
-    grep -qF 'jpm#install-on-macos-and-windows' "$page"
-    grep -qF '#macos와-windows에-설치하기' out/site/preview/home.js
-    grep -qF 'jbuild로 소스에서 빌드' "$page"
-    grep -qF 'jbuild compiles from source' "$page"
     sh -n site/install.sh
     exit
 fi
@@ -63,15 +88,14 @@ done
 exit 1
 CURL
 chmod +x "$work/tools/curl"
-if CORRUPT=1 sh "$dist/install.sh" 2>"$work/error"; then exit 1; fi
+if CORRUPT=1 sh "$work/linux.commands" 2>"$work/error"; then exit 1; fi
 grep -q 'checksum mismatch' "$work/error"
 test ! -e "$HOME/.local/bin/jpm"
 echo keep > "$HOME/.local/bin/jpm"
 if sh "$dist/install.sh" 2>"$work/error"; then exit 1; fi
 test "$(cat "$HOME/.local/bin/jpm")" = keep
 unlink "$HOME/.local/bin/jpm"
-curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
+. "$work/linux.commands"
 sh "$dist/install.sh"
 test ! -e "$HOME/.local/bin/jihoop"
 test ! -e "$HOME/.local/bin/jbuild"
@@ -85,9 +109,6 @@ jpm search | grep '^jbuild'
 jpm search | grep '^jterm'
 jpm search | grep '^jway'
 jpm search | grep '^gui'
-grep -q 'jpm install jterm' "$dist/index.html"
-grep -q 'jpm install jway' "$dist/index.html"
-grep -q 'jpm install gui' "$dist/index.html"
 jpm --version
 cd "$work"
 jpm init sample

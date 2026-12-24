@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>jpm · Jihoop Project Package Manager</title>
-<meta name="description" content="Install Jihoop tools on Linux, macOS and Windows, explore the package registry and manage project dependencies with jpm.">
+<title data-ko="jpm 설치하기 · Jihoop 패키지 관리자">Install jpm · Jihoop Package Manager</title>
+<meta name="description" content="Install jpm on Linux, macOS or Windows. Download the Jihoop package manager, verify the archive and set up your terminal.">
 <link rel="icon" href="assets/rabbit.svg">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -12,59 +12,127 @@
 </head>
 <body>
 <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
 <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h2"/></symbol>
 <symbol id="check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
 </svg>
 <header><div class="wrap">
-<a class="logo" href="./"><img src="assets/rabbit.svg" width="34" height="34" alt="">jpm</a>
-<nav><a href="#packages" data-ko="패키지">Packages</a><a href="#projects" data-ko="프로젝트">Projects</a></nav>
-<a class="lang" href="?lang=ko" lang="ko" data-ko="English">한국어</a>
+<a class="logo" href="#"><img src="assets/rabbit.svg" width="34" height="34" alt="">jpm</a>
+<span class="version">v@VERSION@</span>
+<a class="lang" href="?lang=ko" lang="ko" data-ko="English" hidden>한국어</a>
 <a href="https://github.com/jihoop-lang/jpm">GitHub ↗</a>
 </div></header>
 <main>
 <section class="hero wrap">
 <div class="intro">
-<div class="eyebrow">jpm <span>v@VERSION@</span> · Linux · macOS · Windows</div>
-<h1><span data-ko="Jihoop 도구를">Jihoop tools,</span><br><em data-ko="한곳에서.">one command.</em></h1>
-<p data-ko="jpm으로 Jihoop 프로그램을 설치하고 프로젝트 의존성을 관리하세요. 아래 명령은 Linux x86-64와 ARM64용입니다.">Install Jihoop programs and manage project dependencies with jpm. Use this command on Linux x86-64 or ARM64.</p>
-<button class="copy primary"><code>curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
-<div id="downloads">
-<a href="@BASE@downloads/jpm-v@VERSION@-aarch64-macos.tar.gz" download>macOS ARM64 <span aria-hidden="true">↓</span></a>
-<a href="@BASE@downloads/jpm-v@VERSION@-x86_64-windows.tar.gz" download>Windows x64 <span aria-hidden="true">↓</span></a>
-</div>
-<div class="links"><a href="@BASE@install.sh" data-ko="설치 스크립트 보기">Read install.sh</a><a href="@BASE@downloads/SHA256SUMS" data-ko="체크섬">Checksums</a><a id="desktop" href="https://github.com/jihoop-lang/jpm#install-on-macos-and-windows" data-ko="압축 파일 설치 안내 ↗">Archive setup ↗</a><a href="#start" data-ko="다음 단계 ↓">Next steps ↓</a></div>
+<h1><span data-ko="jpm">Install</span> <em data-ko="설치하기">jpm</em></h1>
+<p data-ko="터미널에서 Jihoop 도구를 설치하고 업데이트하세요. 아래 설치 파일에는 jbuild와 Jihoop 컴파일러도 들어 있습니다.">Install and update Jihoop tools from your terminal. The downloads below include jbuild and the Jihoop compiler.</p>
+<nav aria-labelledby="platform">
+<h2 id="platform" data-ko="운영체제를 선택하세요">Choose your operating system</h2>
+<a href="#linux">Linux <svg aria-hidden="true"><use href="#down"/></svg></a>
+<a href="#macos">macOS <svg aria-hidden="true"><use href="#down"/></svg></a>
+<a href="#windows">Windows <svg aria-hidden="true"><use href="#down"/></svg></a>
+</nav>
 </div>
 <img class="art" src="assets/parcel.svg" alt="" width="500" height="452">
 </section>
-<section id="start"><div class="wrap split">
-<div><h2 data-ko="Linux에서 첫 패키지 설치하기">Install your first package on Linux</h2>
-<p data-ko="Linux 설치 스크립트는 SHA-256을 확인하고 jpm을 ~/.local/bin에 연결합니다. 소스 빌드에 쓸 jbuild와 Jihoop 컴파일러도 포함합니다. Git을 준비한 다음 jsh를 설치해 보세요.">The Linux installer checks SHA-256 and links jpm in ~/.local/bin. It includes private copies of jbuild and Jihoop for source builds. With Git installed, try the jsh shell.</p>
-<a href="https://jihoop-lang.github.io/jsh/" data-ko="jsh 살펴보기 ↗">Explore jsh ↗</a></div>
-<button class="copy block"><code>export PATH="$HOME/.local/bin:$PATH"
-jpm install jsh
-jsh</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
+
+<section id="linux" class="install"><div class="wrap split">
+<div>
+<h2>Linux <small>x86-64 · ARM64</small></h2>
+<p data-ko="curl, GNU tar, gzip, coreutils가 필요합니다. 설치 스크립트가 SHA-256을 확인한 뒤 ~/.local/bin에 jpm을 연결합니다.">You'll need curl, GNU tar, gzip and coreutils. The installer verifies the SHA-256 checksum and links jpm in ~/.local/bin.</p>
+<div class="links">
+<a href="@BASE@install.sh" data-ko="설치 스크립트 보기">Read install.sh</a>
+<a href="@BASE@downloads/SHA256SUMS" download>SHA256SUMS <svg aria-hidden="true"><use href="#download"/></svg></a>
+</div>
+<details>
+<summary data-ko="새 터미널에서도 jpm 사용하기">Use jpm in new terminals</summary>
+<p data-ko="Bash를 쓴다면 ~/.bashrc에, zsh를 쓴다면 ~/.zshrc에 다음 줄을 추가하세요.">Add this line to ~/.bashrc for Bash or ~/.zshrc for zsh.</p>
+<code>export PATH="$HOME/.local/bin:$PATH"</code>
+</details>
+</div>
+<div class="terminal">
+<div class="bar"><span data-ko="터미널">Terminal</span>
+<button class="copy" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
+<pre><code>curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh &amp;&amp;
+export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
+jpm doctor</code></pre>
+</div>
 </div></section>
-<section id="packages" class="wrap">
-<div class="row"><h2 data-ko="패키지 목록">Package registry</h2>
-<input hidden type="search" placeholder="Search packages" aria-label="Search packages"></div>
-<p data-ko="jpm은 커밋, 운영체제와 CPU가 일치하는 GitHub 릴리스를 받습니다. 해당 빌드가 없으면 jbuild로 소스에서 빌드합니다. 한 가지 방식만 쓰려면 설치 명령에 --binary 또는 --source를 붙이세요.">jpm looks for a GitHub release matching the commit, OS and CPU. If there is no matching build, jbuild compiles from source. Add --binary or --source to choose one method.</p>
-<p data-ko="명령을 눌러 복사하세요. Script 도구와 Jem 확장 기능을 사용하려면 먼저 jpm install jihoop-script를 실행하세요. jsh는 Linux와 macOS에서 실행됩니다. Jem, jterm과 gui는 Linux에서 Wayland와 Vulkan을 사용합니다.">Click a command to copy it. Install jihoop-script first for Script tools and Jem extensions. jsh runs on Linux and macOS. Jem, jterm and gui use Wayland and Vulkan on Linux.</p>
-<ul>
-@PACKAGES@
-</ul>
-<p id="empty" hidden data-ko="검색 결과가 없습니다.">No matching packages.</p>
+
+<div id="downloads">
+<section id="macos" class="install"><div class="wrap split">
+<div>
+<h2>macOS <small>Apple silicon · ARM64</small></h2>
+<p data-ko="압축 파일과 SHA256SUMS를 같은 폴더에 받으세요. 그 폴더에서 터미널을 열고 설치 명령을 실행하면 파일을 검증한 뒤 압축을 풉니다.">Save the archive and SHA256SUMS in the same folder. Open Terminal there and run these commands to verify and extract jpm.</p>
+<div class="links">
+<a href="@BASE@downloads/jpm-v@VERSION@-aarch64-macos.tar.gz" download>macOS .tar.gz <svg aria-hidden="true"><use href="#download"/></svg></a>
+<a href="@BASE@downloads/SHA256SUMS" download>SHA256SUMS <svg aria-hidden="true"><use href="#download"/></svg></a>
+</div>
+<details>
+<summary data-ko="새 터미널에서도 jpm 사용하기">Use jpm in new terminals</summary>
+<p data-ko="압축을 푼 폴더를 그대로 두고 ~/.zshrc에 다음 줄을 추가하세요. 다운로드 폴더가 아닌 곳에 압축을 풀었다면 경로를 바꿔 주세요.">Keep the extracted folder intact. Add this line to ~/.zshrc, adjusting the path if you extracted jpm outside Downloads.</p>
+<code>export PATH="$HOME/.local/bin:$HOME/Downloads/jpm-v@VERSION@-aarch64-macos/bin:$PATH"</code>
+</details>
+</div>
+<div class="terminal">
+<div class="bar"><span data-ko="터미널">Terminal</span>
+<button class="copy" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
+<pre><code>bundle=jpm-v@VERSION@-aarch64-macos
+awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS |
+  shasum -a 256 -c - &amp;&amp;
+tar -xzf "$bundle.tar.gz" &amp;&amp;
+export PATH="$HOME/.local/bin:$PWD/$bundle/bin:$PATH" &amp;&amp;
+jpm doctor</code></pre>
+</div>
+</div></section>
+
+<section id="windows" class="install"><div class="wrap split">
+<div>
+<h2>Windows <small>x64</small></h2>
+<p data-ko="압축 파일과 SHA256SUMS를 같은 폴더에 받으세요. 그 폴더에서 PowerShell을 열고 설치 명령을 실행하면 파일을 검증한 뒤 압축을 풉니다.">Save the archive and SHA256SUMS in the same folder. Open PowerShell there and run these commands to verify and extract jpm.</p>
+<div class="links">
+<a href="@BASE@downloads/jpm-v@VERSION@-x86_64-windows.tar.gz" download>Windows .tar.gz <svg aria-hidden="true"><use href="#download"/></svg></a>
+<a href="@BASE@downloads/SHA256SUMS" download>SHA256SUMS <svg aria-hidden="true"><use href="#download"/></svg></a>
+</div>
+<details>
+<summary data-ko="새 터미널에서도 jpm 사용하기">Use jpm in new terminals</summary>
+<p data-ko="압축을 푼 폴더를 그대로 두세요. 환경 변수 설정에서 사용자 Path에 %USERPROFILE%\.local\bin을 추가한 다음, 압축을 푼 폴더 안의 bin 디렉터리도 절대 경로로 추가하세요.">Keep the extracted folder intact. In Environment Variables, edit your user Path. Add %USERPROFILE%\.local\bin first, then the full path to the bin directory in the extracted folder.</p>
+</details>
+</div>
+<div class="terminal">
+<div class="bar"><span>PowerShell</span>
+<button class="copy" hidden><svg aria-hidden="true"><use href="#copy"/></svg><span data-ko="복사">Copy</span></button></div>
+<pre><code>&amp; {
+  $ErrorActionPreference = 'Stop'
+  $bundle = 'jpm-v@VERSION@-x86_64-windows'
+  $file = "$bundle.tar.gz"
+  $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+  if ("$hash  $file" -notin (Get-Content .\SHA256SUMS)) {
+    throw 'Checksum mismatch'
+  }
+  tar.exe -xzf $file
+  if ($LASTEXITCODE) { throw 'Extraction failed' }
+  $bin = "$env:USERPROFILE\.local\bin"
+  $env:Path = "$bin;$PWD\$bundle\bin;$env:Path"
+  jpm.exe doctor
+}</code></pre>
+</div>
+</div></section>
+</div>
+
+<section id="start" class="wrap">
+<h2 data-ko="설치 후">After installation</h2>
+<p data-ko="마지막 명령인 jpm doctor가 설치 경로를 표시하면 같은 터미널에서 jpm을 실행해 보세요. 프로그램 목록은 오프라인에서도 볼 수 있습니다. 온라인으로 설치하려면 Git과 curl이 필요합니다.">When jpm doctor prints your command directory, run jpm in the same terminal to browse tools offline. Install Git and curl to fetch tools online.</p>
 </section>
-<section id="projects"><div class="wrap split">
-<div><h2 data-ko="프로젝트 의존성 관리">Project dependencies</h2>
-<p data-ko="jpm deps로 의존성을 추가하고 고정한 Git 커밋을 확인하세요. 팀과 같은 버전을 사용하려면 jihoop.jihoop과 jihoop.lock을 함께 커밋하세요.">Use jpm deps to add dependencies and check pinned Git commits. Commit jihoop.jihoop and jihoop.lock so your team builds with the same versions.</p>
-<a id="guide" href="https://github.com/jihoop-lang/jpm#project-dependencies" data-ko="사용 설명서 ↗">Read the guide ↗</a></div>
-<button class="copy block"><code>jpm init demo
-cd demo
-jpm deps add libmath
-jpm deps</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
-</div></section>
 </main>
-<footer class="wrap"><a class="logo" href="#"><img src="assets/rabbit.svg" width="28" height="28" alt="">jpm</a><a href="https://jihoop-lang.github.io/" data-ko="Jihoop 프로젝트">The Jihoop Project</a><a href="https://github.com/jihoop-lang/jpm">GitHub</a><a href="LICENSE.txt">Apache 2.0</a></footer>
+<footer><div class="wrap">
+<a class="logo" href="#"><img src="assets/rabbit.svg" width="28" height="28" alt="">jpm</a>
+<a id="project" href="https://jihoop-lang.github.io/" data-ko="Jihoop 프로젝트">The Jihoop Project</a>
+<a id="guide" href="https://github.com/jihoop-lang/jpm#readme" data-ko="사용 설명서 ↗">User guide ↗</a>
+<a href="LICENSE.txt">Apache 2.0</a>
+</div></footer>
 <div id="notice" role="status"></div>
 </body>
 </html>

@@ -48,22 +48,7 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     digest() { awk -v arch="$1" 'index($2, arch "-linux.tar.gz") { print $1 }' "$dest/downloads/SHA256SUMS"; }
     sed -e "s/@VERSION@/$version/g" -e "s/@X86_64@/$(digest x86_64)/" -e "s/@AARCH64@/$(digest aarch64)/" site/install.sh > "$dest/install.sh"
 fi
-# Use the real catalog parser and ignore this builder's personal installs.
-for lang in en ko; do
-    JPM_LANG=$lang JPM_PREFIX="$work/prefix" JPM_CATALOG="$PWD/registry.jpm" out/jpm search > "$work/$lang"
-done
-awk -F '\t' '
-function escape(s) {
-    gsub(/&/, "\\&amp;", s); gsub(/</, "\\&lt;", s); gsub(/>/, "\\&gt;", s); gsub(/"/, "\\&quot;", s)
-    return s
-}
-NR==FNR {ko[$1]=escape($4); next}
-{
-    cmd=($1=="jpm" ? "jpm --version" : "jpm install " $1)
-    printf "<li><div><strong>%s</strong> <small>%s</small><p data-ko=\"%s\">%s</p></div>", escape($1), $2, ko[$1], escape($4)
-    printf "<button class=\"copy\"><code>%s</code><svg aria-hidden=\"true\"><use href=\"#copy\"/></svg></button></li>\n",escape(cmd)
-}' "$work/ko" "$work/en" > "$work/items"
-sed -e "s|@BASE@|$base|g" -e "s/@VERSION@/$version/g" -e "/@PACKAGES@/r $work/items" -e '/@PACKAGES@/d' site/home.html > "$dest/index.html"
+sed -e "s|@BASE@|$base|g" -e "s/@VERSION@/$version/g" site/home.html > "$dest/index.html"
 if [ -d "$output" ]; then mv "$output" "$work/old"; fi
 mv "$dest" "$output"
 echo "Built $output for jpm $version"

@@ -14,18 +14,26 @@ Linux x86-64와 ARM64, macOS ARM64, Windows x64에서
 
 ## Linux에 설치하기
 
-[jpm 웹사이트](https://jihoop-lang.github.io/jpm/?lang=ko)에서 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인할 수 있습니다. Linux 설치 스크립트는 Git, curl, GNU tar, gzip과 coreutils를 사용합니다. 설치 스크립트의 바이너리 검증에는 GNU coreutils와 Ubuntu 26.04의 uutils가 제공하는 `sha256sum`을 모두 사용할 수 있습니다.
+[Linux 설치 안내](https://jihoop-lang.github.io/jpm/?lang=ko#linux)와 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인하세요.
+스크립트에는 curl, GNU tar, gzip, coreutils가 필요합니다. 검증에는 GNU coreutils와 Ubuntu 26.04의 uutils가 제공하는 `sha256sum`을 모두 사용할 수 있습니다.
+jsh 같은 프로그램을 내려받으려면 Git을 설치하세요.
 
 ```sh
-curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-jpm install jsh
-jsh
+curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh &&
+export PATH="$HOME/.local/bin:$PATH" &&
+jpm doctor
 ```
 
 스크립트가 SHA-256을 확인한 뒤 `~/.local/bin/jpm`을 연결합니다. 레지스트리와
 jpm 전용 jbuild, Jihoop 컴파일러가 포함됩니다. 같은 스크립트를 다시 실행해
 업데이트하세요. 기존 jpm 관리 설치는 `jpm update jpm`을 사용합니다.
+
+[jsh 셸](https://jihoop-lang.github.io/jsh/?lang=ko)을 사용하려면 다음 명령을 실행하세요.
+
+```sh
+jpm install jsh
+jsh
+```
 
 [jterm](https://github.com/jihoop-lang/jterm)을 설치하면 별도 창에서 jsh를
 실행할 수 있습니다. Wayland 데스크톱, Vulkan 1.1과 libxkbcommon이
@@ -39,7 +47,8 @@ jterm -e jsh
 
 ## macOS와 Windows에 설치하기
 
-[macOS ARM64 또는 Windows x64 압축 파일](https://jihoop-lang.github.io/jpm/?lang=ko#downloads)과
+[macOS ARM64](https://jihoop-lang.github.io/jpm/?lang=ko#macos) 또는
+[Windows x64](https://jihoop-lang.github.io/jpm/?lang=ko#windows) 압축 파일과
 [SHA256SUMS](https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS)를 같은 폴더에 받으세요.
 압축 파일에는 jpm, 레지스트리, jbuild, Jihoop 컴파일러와 라이브러리, 오프라인 설명서가
 포함됩니다. 압축을 푼 뒤에는 폴더 구조를 그대로 유지하세요. 아래 명령은 파일을 내려받은
@@ -49,7 +58,8 @@ macOS에서는 터미널을 사용하세요.
 
 ```sh
 bundle=jpm-v0.2.0-aarch64-macos
-awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS | shasum -a 256 -c - &&
+awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS |
+  shasum -a 256 -c - &&
 tar -xzf "$bundle.tar.gz" &&
 export PATH="$HOME/.local/bin:$PWD/$bundle/bin:$PATH" &&
 jpm doctor
@@ -58,13 +68,20 @@ jpm doctor
 Windows에서는 PowerShell을 사용하세요.
 
 ```powershell
-$bundle = 'jpm-v0.2.0-x86_64-windows'
-$hash = (Get-FileHash "$bundle.tar.gz" -Algorithm SHA256).Hash
-if ("$hash  $bundle.tar.gz" -notin (Get-Content .\SHA256SUMS)) { throw 'Checksum mismatch' }
-tar.exe -xzf "$bundle.tar.gz"
-if ($LASTEXITCODE) { throw 'Extraction failed' }
-$env:Path = "$env:USERPROFILE\.local\bin;$PWD\$bundle\bin;$env:Path"
-jpm.exe doctor
+& {
+  $ErrorActionPreference = 'Stop'
+  $bundle = 'jpm-v0.2.0-x86_64-windows'
+  $file = "$bundle.tar.gz"
+  $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+  if ("$hash  $file" -notin (Get-Content .\SHA256SUMS)) {
+    throw 'Checksum mismatch'
+  }
+  tar.exe -xzf $file
+  if ($LASTEXITCODE) { throw 'Extraction failed' }
+  $bin = "$env:USERPROFILE\.local\bin"
+  $env:Path = "$bin;$PWD\$bundle\bin;$env:Path"
+  jpm.exe doctor
+}
 ```
 
 이 명령으로 바꾼 PATH는 현재 터미널에서만 적용됩니다. jpm으로 설치한 명령을 먼저
@@ -130,7 +147,7 @@ USTAR 안의 일반 파일과 디렉터리만 허용하며 압축 파일은 최�
 체크섬 명령을 준비할 필요가 없습니다.
 
 네 대상의 [jpm 릴리스 패키지](https://github.com/jihoop-lang/jpm/releases)에는 명령과 레지스트리가 들어 있습니다.
-처음 설치할 때는 [웹사이트의 설치 파일](https://jihoop-lang.github.io/jpm/?lang=ko#downloads)을
+처음 설치할 때는 [웹사이트의 설치 파일](https://jihoop-lang.github.io/jpm/?lang=ko)을
 사용하세요. 소스에서 프로그램을 빌드할 때 쓰는 jbuild와 Jihoop도 포함됩니다.
 jpm 0.2.0을 소스에서 설치하려면 jbuild 0.2.0 이상을 사용하세요.
 이전 버전은 [release.jbuild](release.jbuild)에서 데스크톱용 `target` 선언을 읽을 수 없습니다.

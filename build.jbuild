@@ -7,7 +7,7 @@ build {
     exec "${bin}" "--link-tools" "${self}"
 }
 
-target site "Preview the registry website and build all native archives on GitHub Actions" {
+target site "Preview the installation guide and build all native archives on GitHub Actions" {
     needs build
     env "JIHOOP" "${jihoop}"
     exec "./site/build"
@@ -23,21 +23,4 @@ include "tests/packages.jtest"
 include "tests/portable.jtest"
 include "tests/release.jtest"
 include "tests/catalog.jtest"
-
-group site "Registry preview and CI installers" optional {
-    before { needs site }
-    test checksums "Link to published checksums locally and verify all four archives in CI" {
-        exec "sh" "-eu" "-c" `
-            if [ "$${GITHUB_ACTIONS:-}" = true ]; then
-                cd out/site/dist/downloads
-                test "$(wc -l < SHA256SUMS)" -eq 4
-                sha256sum -c SHA256SUMS
-            else
-                test ! -e out/site/preview/downloads
-                grep -F 'href="https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS"' out/site/preview/index.html
-            fi`
-    }
-    test installer "Check platform download links locally and packaged resources and installer upgrades in CI" {
-        exec "./tests/site"
-    }
-}
+include "tests/site.jtest"

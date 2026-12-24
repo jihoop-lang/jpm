@@ -14,18 +14,26 @@ from source. It manages downloads, installation records and commands.
 
 ## Install on Linux
 
-Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). The Linux installer uses Git, curl, GNU tar, gzip and coreutils. The installer accepts `sha256sum` from GNU coreutils or Ubuntu 26.04's uutils.
+See the [Linux instructions](https://jihoop-lang.github.io/jpm/#linux) or read the [installer](https://jihoop-lang.github.io/jpm/install.sh).
+The installer needs curl, GNU tar, gzip and coreutils. It accepts `sha256sum` from GNU coreutils or Ubuntu 26.04's uutils.
+Install Git to fetch programs such as jsh.
 
 ```sh
-curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
-jpm install jsh
-jsh
+curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh &&
+export PATH="$HOME/.local/bin:$PATH" &&
+jpm doctor
 ```
 
 The installer checks SHA-256 and links `~/.local/bin/jpm`. It includes a
 registry snapshot, jbuild and a Jihoop compiler for private use. Run the
 installer again to upgrade. For a jpm-managed installation, use `jpm update jpm`.
+
+To try the [jsh shell](https://jihoop-lang.github.io/jsh/), run
+
+```sh
+jpm install jsh
+jsh
+```
 
 To run jsh in its own window, install [jterm](https://github.com/jihoop-lang/jterm).
 You need a Wayland desktop, Vulkan 1.1 and libxkbcommon. The package
@@ -38,7 +46,8 @@ jterm -e jsh
 
 ## Install on macOS and Windows
 
-Download your [macOS ARM64 or Windows x64 archive](https://jihoop-lang.github.io/jpm/#downloads)
+Download the [macOS ARM64](https://jihoop-lang.github.io/jpm/#macos) or
+[Windows x64](https://jihoop-lang.github.io/jpm/#windows) archive
 and [SHA256SUMS](https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS) to
 the same directory. Each archive contains jpm, the registry, jbuild, the
 Jihoop compiler, its libraries and its offline documentation. Keep the
@@ -48,7 +57,8 @@ On macOS, use Terminal.
 
 ```sh
 bundle=jpm-v0.2.0-aarch64-macos
-awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS | shasum -a 256 -c - &&
+awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS |
+  shasum -a 256 -c - &&
 tar -xzf "$bundle.tar.gz" &&
 export PATH="$HOME/.local/bin:$PWD/$bundle/bin:$PATH" &&
 jpm doctor
@@ -57,13 +67,20 @@ jpm doctor
 On Windows, use PowerShell.
 
 ```powershell
-$bundle = 'jpm-v0.2.0-x86_64-windows'
-$hash = (Get-FileHash "$bundle.tar.gz" -Algorithm SHA256).Hash
-if ("$hash  $bundle.tar.gz" -notin (Get-Content .\SHA256SUMS)) { throw 'Checksum mismatch' }
-tar.exe -xzf "$bundle.tar.gz"
-if ($LASTEXITCODE) { throw 'Extraction failed' }
-$env:Path = "$env:USERPROFILE\.local\bin;$PWD\$bundle\bin;$env:Path"
-jpm.exe doctor
+& {
+  $ErrorActionPreference = 'Stop'
+  $bundle = 'jpm-v0.2.0-x86_64-windows'
+  $file = "$bundle.tar.gz"
+  $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+  if ("$hash  $file" -notin (Get-Content .\SHA256SUMS)) {
+    throw 'Checksum mismatch'
+  }
+  tar.exe -xzf $file
+  if ($LASTEXITCODE) { throw 'Extraction failed' }
+  $bin = "$env:USERPROFILE\.local\bin"
+  $env:Path = "$bin;$PWD\$bundle\bin;$env:Path"
+  jpm.exe doctor
+}
 ```
 
 The PATH changes last for this terminal session. Keep the user package
@@ -131,7 +148,7 @@ no external tar or checksum command.
 
 The [jpm release packages](https://github.com/jihoop-lang/jpm/releases) for all four targets include the
 command and registry. For a first install, use the
-[website bundles](https://jihoop-lang.github.io/jpm/#downloads).
+[website bundles](https://jihoop-lang.github.io/jpm/).
 They also include jbuild and Jihoop for building programs from source.
 To install jpm 0.2.0 from source, use jbuild 0.2.0 or later. Earlier
 versions cannot read the desktop `target` declarations in [release.jbuild](release.jbuild).

@@ -1,0 +1,20 @@
+group site "Installation guide and CI installers" optional {
+    before { needs site }
+    test checksums "Link to published checksums locally and verify all four archives in CI" {
+        exec "sh" "-eu" "-c" `
+            if [ "$${GITHUB_ACTIONS:-}" = true ]; then
+                cd out/site/dist/downloads
+                test "$(wc -l < SHA256SUMS)" -eq 4
+                sha256sum -c SHA256SUMS
+            else
+                test ! -e out/site/preview/downloads
+                grep -F 'href="https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS"' out/site/preview/index.html
+            fi`
+    }
+    test desktop "Point macOS users who run the Linux installer to the desktop downloads" {
+        exec "sh" "-c" `uname() { echo Darwin; }; . ./site/install.sh` status 1 diagnostic "https://jihoop-lang.github.io/jpm/#downloads"
+    }
+    test installer "Check the three installation guides and verify packaged resources and upgrades in CI" {
+        exec "./tests/site"
+    }
+}
