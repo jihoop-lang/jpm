@@ -155,8 +155,9 @@ fn field(b: *Buffer, key: *u8, value: *u8) {
 fn write_app(b: *Buffer, p: *App) {
     field(b, if p.library { "library " } else { "app " }, p.name)
     write_dependency(b, &p.dep)
-    field(b, " entry ", p.entry)
-    if p.built == null { field(b, " manifest ", p.preview) }
+    // An explicit entry replaces the manifest preview recorded by sync.
+    if p.entry != null { field(b, " entry ", p.entry) }
+    else if p.built == null { field(b, " manifest ", p.preview) }
     field(b, " about ", p.about)
     field(b, " ko ", p.ko)
 }

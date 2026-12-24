@@ -272,6 +272,10 @@ projects use their repository name and default branch. An entry of
 `mod.jhp` identifies a source library. Only HTTPS Git sources under
 `github.com/jihoop-lang/` are accepted in the official list.
 
+If a repository discovered by `jpm sync` also contains a program, install
+it with `jpm install NAME --entry demo.jhp --name sample`. Updates to
+`sample` keep that entry. The registry still shows the repository's default.
+
 Search and browsing use the last successful snapshot. A failed sync
 leaves it intact. You can install a new project without syncing first.
 `jpm install NAME` checks the catalog and an existing local path before

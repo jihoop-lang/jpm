@@ -86,6 +86,29 @@ group registry "Organization registry and local Git mirrors" {
             jpm(["run", "sample"], 42)
             """
     }
+    test override "Keep an explicit entry across updates without changing a discovered program's default" {
+        script """
+            sync()
+            let repo = org + "/fresh.git"
+            project(repo)
+            let extra = repo + "/extra.jhp"
+            write_text(extra, `fn main() -> i64 { 41 }`)
+            publish(repo)
+            write_text(org + "/page-1", '[{"name":"fresh"}]')
+            jpm(["sync"])
+            assert("app.jhp" in jpm(["info", "fresh"]))
+            let missing = jpm(["install", "fresh", "--entry", "missing.jhp"], 1)
+            assert("source not found" in missing, missing)
+            jpm(["install", "fresh", "--entry", "extra.jhp"])
+            jpm(["run", "fresh"], 41)
+            write_text(extra, `fn main() -> i64 { 42 }`)
+            publish(repo)
+            jpm(["update", "fresh"])
+            jpm(["run", "fresh"], 42)
+            jpm(["remove", "fresh"])
+            assert("app.jhp" in jpm(["info", "fresh"]))
+            """
+    }
     test discover "Find new public projects across pages and use the manifest current at install time" {
         script `
             sync()
