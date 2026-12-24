@@ -1,15 +1,31 @@
 group site "Installation guide and CI installers" optional {
     before { needs site }
-    test checksums "Link to published checksums locally and verify all four archives in CI" {
-        exec "sh" "-eu" "-c" `
-            if [ "$${GITHUB_ACTIONS:-}" = true ]; then
-                cd out/site/dist/downloads
-                test "$(wc -l < SHA256SUMS)" -eq 4
-                sha256sum -c SHA256SUMS
-            else
-                test ! -e out/site/preview/downloads
-                grep -F 'href="https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS"' out/site/preview/index.html
-            fi`
+    test checksums "Link to published checksums locally and verify each archive and bundled executable in CI" {
+        script `
+            import "@std/testing.jhps" { check_image, run_checked }
+            if env("GITHUB_ACTIONS") == "true" {
+                let downloads = "out/site/dist/downloads"
+                let version = run_checked([args[0], "--version"]).stdout.split()[1]
+                let targets = ["aarch64-linux", "aarch64-macos", "x86_64-linux", "x86_64-windows"]
+                let sums = read_text("{downloads}/SHA256SUMS").trim().split("\n")
+                assert(sorted([line.split()[1] for line in sums]) == ["jpm-v{version}-{t}.tar.gz" for t in targets])
+                run_checked(["sha256sum", "-c", "SHA256SUMS"], {"cwd": downloads})
+                let tmp = env("JBUILD_TMP")
+                for target in targets {
+                    let name = "jpm-v{version}-{target}"
+                    let ext = if target == "x86_64-windows" { ".exe" } else { "" }
+                    run_checked(["tar", "-xpzf", "{downloads}/{name}.tar.gz", "-C", tmp, "{name}/bin"])
+                    for tool in ["jpm", "jbuild", "jihoop"] {
+                        let exe = "{tmp}/{name}/bin/{tool}{ext}"
+                        check_image(read_bytes(exe), target)
+                        if ext == "" { run_checked(["test", "-x", exe]) }
+                    }
+                }
+            } else {
+                assert(!exists("out/site/preview/downloads"))
+                assert('href="https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS"' in read_text("out/site/preview/index.html"))
+            }
+        ` "${bin}"
     }
     test desktop "Point macOS users who run the Linux installer to the desktop downloads" {
         exec "sh" "-c" `uname() { echo Darwin; }; . ./site/install.sh` status 1 diagnostic "https://jihoop-lang.github.io/jpm/#downloads"

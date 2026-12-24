@@ -383,9 +383,10 @@ library "helpers" path "./helpers" entry "mod.jhp"
 `jbuild test --show install/rollback`로 준비 과정과 기대 결과를 읽은 뒤
 `jbuild test install/rollback`로 한 항목을, `jbuild test install`로 묶음을 실행하세요.
 
-로컬에서 웹사이트를 미리 볼 때는 이미 배포된 파일로 연결합니다. Pages CI는 네 개의
-압축 파일을 만들고 내용을 확인합니다. macOS와 Windows에서는 `out/bundle`에
-압축을 풀고 `jbuild test bundle/tools`로 실제 도구를 실행합니다.
+로컬에서 웹사이트를 미리 볼 때는 이미 배포된 파일로 연결합니다. Pages CI는
+Linux에서 네 개의 압축 파일을 만들고 체크섬과 내용, 실행 파일 형식을 검사합니다.
+Apple Silicon용 jpm, jbuild, Jihoop도 이때 확인합니다. Windows에서는 추가로
+Windows용 압축 파일을 `out/bundle`에 풀고 `jbuild test bundle/tools`를 실행합니다.
 
 지원하는 모든 운영체제에서 `jbuild test portable`로 설치, 인자 전달, 실패 복구,
 기존 명령 보호와 로컬 의존성을 확인합니다. 이 검사에는 셸이나 Jihoop Script가 필요 없습니다.

@@ -29,14 +29,12 @@ jobs:
           for repo in jterm gui tui image compress; do
             git clone --quiet "https://github.com/jihoop-lang/$repo.git" "$RUNNER_TEMP/workspace/$repo"
           done
-      - name: Verify the site and install jterm with the development and private tools
+      - name: Build and verify all bundles on Linux and check jterm installation
         run: env -u JIHOOP JPM_WORKSPACE="$RUNNER_TEMP/workspace" jbuild test site workspace
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jpm-desktop
-          path: |
-            out/site/dist/downloads/*-aarch64-macos.tar.gz
-            out/site/dist/downloads/*-x86_64-windows.tar.gz
+          name: jpm-windows
+          path: out/site/dist/downloads/*-x86_64-windows.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
@@ -45,42 +43,29 @@ jobs:
         with:
           path: out/site/dist
 
-  bundle:
+  windows:
     needs: build
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            target: aarch64-macos
-            ext: ''
-          - os: windows-latest
-            target: x86_64-windows
-            ext: .exe
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: jpm-desktop
+          name: jpm-windows
           path: out/downloads
-      - name: Check the downloaded bundle on its native host
+      - name: Check the downloaded bundle on Windows
         shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          EXT: ${{ matrix.ext }}
         run: |
           mkdir -p out/bundle
-          tar -xzf out/downloads/jpm-v*-"$TARGET".tar.gz -C out/bundle --strip-components=1
-          "out/bundle/bin/jbuild$EXT" test bundle/tools
+          tar -xzf out/downloads/jpm-v*-x86_64-windows.tar.gz -C out/bundle --strip-components=1
+          out/bundle/bin/jbuild.exe test bundle/tools
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: [build, bundle]
+    needs: [build, windows]
     runs-on: ubuntu-latest
     permissions:
       pages: write

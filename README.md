@@ -383,9 +383,10 @@ Read the setup and expectations with `jbuild test --show install/rollback`.
 Run `jbuild test install/rollback` for just that case or `jbuild test install` for the group.
 
 The website build links to published downloads during local previews. Pages
-CI builds all four archives, checks their contents and runs
-`jbuild test bundle/tools` with the extracted tree in `out/bundle` on
-macOS and Windows.
+CI builds all four archives on Linux and checks their checksums, contents
+and executable formats. This includes the Apple Silicon builds of jpm,
+jbuild and Jihoop. On Windows, CI also extracts the Windows archive to
+`out/bundle` and runs `jbuild test bundle/tools`.
 
 Run `jbuild test portable` on any supported host to exercise installation,
 argument passing, rollback, ownership and local dependencies without a shell
