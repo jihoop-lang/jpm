@@ -34,6 +34,10 @@ p {color:var(--quiet);margin:.95rem 0}
 .primary,.block {background:var(--ink);color:#fffdf7;border:none;width:100%;padding:1.15rem 1.35rem;border-radius:12px}
 .primary:hover,.block:hover {background:#22483e}
 .primary svg,.block svg {color:#a8eac7}
+#downloads {display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-top:.75rem}
+#downloads a {display:flex;align-items:center;justify-content:space-between;border:1px solid #bac7bd;border-radius:10px;padding:.75rem 1.15rem;color:var(--green);font-size:.95rem}
+#downloads a:hover {background:#ebf2e9}
+#downloads span {font-size:1.2rem;line-height:1}
 .links {flex-wrap:wrap;font-size:.87rem;color:var(--green);gap:1.4rem;margin-top:1rem}
 #start,#projects {background:#eaf0e5;border-block:1px solid var(--line)}
 .split,#packages {padding-block:4.2rem}
@@ -74,10 +78,14 @@ footer .logo {margin-right:auto;font-size:1.8rem}
   h1 {font-size:clamp(2.1rem,10.7vw,3.2rem)}
   .intro p {font-size:1rem}
   .eyebrow,.links {font-size:.76rem;gap:.85rem}
+  #downloads a {font-size:.8rem;padding:.72rem .82rem}
   .copy {padding:.85rem;gap:.5rem}
   .block code,.copy code {font-size:.8rem}
   li,.row {align-items:flex-start;flex-direction:column;gap:.85rem}
   input,li button,footer .logo {width:100%}
   .art {max-width:255px}
 }
-@media(max-width:380px) {header nav {display:none}}
+@media(max-width:380px) {
+  header nav {display:none}
+  #downloads a {font-size:.75rem;padding:.72rem .55rem}
+}

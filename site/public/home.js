@@ -9,7 +9,9 @@ if (ko) {
   link.lang = 'en'
   search.placeholder = '패키지 검색'
   search.setAttribute('aria-label', search.placeholder)
-  document.querySelector('#guide').href = 'https://github.com/jihoop-lang/jpm/blob/main/README.ko.md'
+  const guide = 'https://github.com/jihoop-lang/jpm/blob/main/README.ko.md'
+  document.querySelector('#guide').href = guide
+  document.querySelector('#desktop').href = guide + '#macos와-windows에-설치하기'
   document.querySelector('#start a').href += '?lang=ko'
 }
 search.hidden = false

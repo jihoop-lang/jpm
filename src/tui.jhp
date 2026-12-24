@@ -1,4 +1,3 @@
-import libjihoop.numbers { LINUX_NR_KILL, LINUX_NR_SETPGID }
 include "view.jhp"
 
 const BROWSE: i64 = 0
@@ -20,7 +19,8 @@ struct View {
     query: *u8, input: *u8
     action: *u8, subject: *u8
     method: *u8
-    pid: i64, pipe: i64
+    frame: *Arena
+    child: host_process.Child, pipe: i64
     log: *u8, used: i64
     notice: *u8, failed: bool
     launch: *u8
@@ -89,58 +89,79 @@ fn draw_help(f: *ui.Frame, m: *Manager) {
     left(f, col, y + 11, n, tr(m, "Esc  Back       q  Quit", "Esc  돌아가기    q  종료"), ink(FAINT, PANEL))
 }
 
-// Keep compiler diagnostics off the raw terminal. The worker shares exactly
-// the CLI transaction and wakes the event loop through a pipe.
-fn begin_job(v: *View, term: *ui.Session) {
+// The worker emits the selected name on the final line. The rest of the
+// output, including compiler diagnostics, stays off the raw terminal.
+fn ui_job(m: *Manager, argc: i64, argv: **u8) -> i64 {
+    let action = argv[2]
+    var name = argv[3]
+    m.ko = equal(argv[4], "ko")
+    m.ui_cookie = argv[5]
+    if argc == 7 {
+        m.mode = argv[6]
+        if !equal(m.mode, "auto") && !equal(m.mode, "source") && !equal(m.mode, "binary") { return usage(2) }
+    }
+    if equal(action, "sync") { name = sync_registry(m) }
+    else if equal(action, "remove") { remove_app(m, name) }
+    else if equal(action, "update") { install_app(m, null, name); }
+    else if equal(action, "install") { name = install_app(m, source_app(m, name), null) }
+    else { return usage(2) }
+    put(1, "\n")
+    println(name)
+    0
+}
+
+fn begin_job(v: *View) {
+    let a = v.m.mem
     var pair = zeroed(Pipe)
     v.mode = BROWSE
     v.failed = true
     v.notice = tr(v.m, "Cannot start worker", "작업을 시작할 수 없습니다")
-    if os_pipe(&pair) != 0 { return }
-    let input = pair.read_fd
-    let output = pair.write_fd
-    let pid = os_fork()
-    if pid == 0 {
-        os_close(input)
-        if syscall(LINUX_NR_SETPGID, 0, 0) != 0 || ui.restore_signals(term) != 0 { exit(1) }
-        let empty = os_open("/dev/null")
-        if empty < 0 || os_dup(empty, 0) < 0 || os_dup(output, 1) < 0 || os_dup(output, 2) < 0 { exit(1) }
-        os_close(empty)
-        os_close(output)
-        var name = v.subject
-        v.m.mode = v.method
-        if equal(v.action, "sync") { name = sync_registry(v.m) }
-        else if equal(v.action, "remove") { remove_app(v.m, name) }
-        else if equal(v.action, "update") { install_app(v.m, null, name); }
-        else {
-            let p = if v.subject == v.input { source_app(v.m, v.input) } else { v.rows[v.index] }
-            name = install_app(v.m, p, null)
-        }
-        // The last line identifies the changed package or registry revision.
-        put(1, "\n")
-        println(name)
-        exit(0)
-    }
-    os_close(output)
-    if pid < 0 { os_close(input); return }
-    syscall(LINUX_NR_SETPGID, pid, pid)
-    v.pid = pid
-    v.pipe = input
+    let exe = v.m.exe
+    if exe == null || os_pipe(&pair) != 0 { return }
+    let empty = host_process.scratch(a, v.m.env)
+    if empty < 0 { os_close_pipe(&pair); return }
+    v.m.ui_cookie = int_string(a, os_clock_ns(true))
+    var args = [exe, "--ui-job", v.action, v.subject, if v.m.ko { "ko" } else { "en" }, v.m.ui_cookie, v.method, null]
+    var cmd = host_process.command(&args[0], v.m.env)
+    cmd.stdin = empty
+    cmd.stdout = pair.write_fd
+    cmd.stderr = pair.write_fd
+    cmd.group = true
+    cmd.clear_signal_mask = true
+    let status = host_process.start(a, &cmd, &v.child)
+    os_close(empty)
+    os_close(pair.write_fd)
+    if status != 0 { os_close(pair.read_fd); return }
+    v.pipe = pair.read_fd
     v.used = 0
     v.log[0] = 0
     v.mode = BUSY
     v.notice = null
 }
 
+// Cancellation stops the entire process group, including the process
+// normally responsible for cleanup. Only reclaim our own unfinished job.
+fn clear_cancelled(m: *Manager, pid: i64) {
+    let a = m.mem
+    let stage = install_stage(m, int_string(a, pid))
+    if os_file_info(stage, false).kind != DIRECTORY { return }
+    let marker = file_at(a, stage, "ui-job")
+    if os_file_info(marker, false).kind != REGULAR_FILE { return }
+    let owner = files.read(a, marker, 64)
+    if owner != null && owner.len == length(m.ui_cookie) && equal_bytes(owner.data, m.ui_cookie, owner.len) {
+        remove_stage(a, m.env, stage)
+    }
+}
+
 fn finish_job(v: *View, cancel: bool) -> bool {
-    if cancel { syscall(LINUX_NR_KILL, -v.pid, 15) }
+    let pid = v.child.pid
+    if cancel { host_process.terminate(&v.child, true) }
     os_close(v.pipe)
     v.pipe = -1
-    var status = 0
-    var rc = os_wait(v.pid, &status)
-    while rc == -4 { rc = os_wait(v.pid, &status) }
-    v.failed = rc != v.pid || status != 0
-    v.pid = 0
+    var result = zeroed(host_process.Exit)
+    let status = host_process.wait(&v.child, -1, &result)
+    if cancel && status == 1 { clear_cancelled(v.m, pid) }
+    v.failed = cancel || status != 1 || result.code != 0
     v.mode = BROWSE
     while v.used > 0 && v.log[v.used - 1] <= 32 { v.used -= 1 }
     v.log[v.used] = 0
@@ -215,7 +236,7 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
     if c == 'q' as i64 { return false }
     if v.mode == HELP { if c == ui.ESCAPE || c == '?' as i64 || c == ui.ENTER { v.mode = BROWSE }; return true }
     if v.mode == CONFIRM {
-        if c == 'y' as i64 && k.mods == 0 { begin_job(v, t) }
+        if c == 'y' as i64 && k.mods == 0 { begin_job(v) }
         else if c == 'n' as i64 || c == ui.ESCAPE { v.mode = BROWSE }
         else if c == ui.TAB && v.method != null {
             v.method = if equal(v.method, "auto") { "binary" }
@@ -247,6 +268,12 @@ fn handle_key(v: *View, t: *ui.Session, k: *ui.Key) -> bool {
         else if c == 'x' as i64 && p.built != null && !p.library { v.launch = p.name; return false }
         else if c == ui.ENTER || (c == 'r' as i64 && p.built != null) ||
             (c == 'i' as i64 && p.built == null) || (c == 'u' as i64 && p.built != null) {
+            let reason = unsupported_program(v.m, p)
+            if reason != null && c != 'r' as i64 {
+                v.notice = reason
+                v.failed = true
+                return true
+            }
             v.subject = p.name
             v.action = if c == 'r' as i64 { "remove" } else if p.built == null { "install" } else { "update" }
             v.method = null
@@ -265,6 +292,7 @@ fn browse(m: *Manager) -> i64 {
     let a = m.mem
     let v = alloc_one(View, a)
     v.m = m
+    v.frame = arena()
     v.query = alloc(a, LIMIT + 1)
     v.input = alloc(a, LIMIT + 1)
     v.log = alloc(a, LIMIT * 2 + 1)
@@ -279,7 +307,7 @@ fn browse(m: *Manager) -> i64 {
     var status = 0
     while true {
         if !paint(v, &t, &d) { status = 1; break }
-        let rc = ui.read_event(&t, if v.pid == 0 { -1 } else { 100 }, v.pipe, &k)
+        let rc = ui.read_event(&t, if v.child.pid == 0 { -1 } else { 100 }, v.pipe, &k)
         if rc < 0 { status = 1; break }
         if rc == 0 { continue }
         if k.code == ui.WAKE {
@@ -293,7 +321,7 @@ fn browse(m: *Manager) -> i64 {
             }
         } else if !handle_key(v, &t, &k) { break }
     }
-    if v.pid != 0 { finish_job(v, true) }
+    if v.child.pid != 0 { finish_job(v, true) }
     ui.destroy(&d)
     if !ui.close(&t) { return 1 }
     if v.launch != null { run_app(m, v.launch, 0, null) }

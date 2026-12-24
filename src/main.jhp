@@ -1,13 +1,14 @@
-import libjihoop.platform *
-import std.arena *
-import std.bytes *
-import std.io *
+import "@jihoop/lib/libjihoop/platform.jhp" *
+import "@jihoop/lib/std/arena.jhp" *
+import "@jihoop/lib/std/bytes.jhp" *
+import "@jihoop/lib/std/io.jhp" *
 import tui as ui
 
 // Use the same manifest grammar, path rules and Git transport as jihoop.
 include "@jihoop/compiler/pkg/api.jhp"
 include "catalog.jhp"
 include "registry.jhp"
+include "native.jhp"
 include "store.jhp"
 include "resources.jhp"
 include "binary.jhp"
@@ -63,6 +64,7 @@ fn info(m: *Manager, p: *App) {
     if p.about != null || (m.ko && p.ko != null) { println(describe(m, p)) }
     println(join(a, if p.library { "Type       " } else { "Compiler   " }, app_kind(p)))
     println(join(a, "Source     ", p.dep.location))
+    if official_shell(p) { println("Platforms  Linux, macOS") }
     if p.dep.git && p.dep.selector[0] != 0 {
         println(join(a, "Tracking   ", join(a, p.dep.selector, join(a, " ", p.dep.reference))))
     }
@@ -77,8 +79,8 @@ fn info(m: *Manager, p: *App) {
                 println(join(a, "Method     ", if p.mode == null { "auto" } else { p.mode }))
             }
         }
-        if p.library { println(join(a, "Library    ", app_source_path(m, p))) }
-        else { println(join(a, "Command    ", file_at(a, m.bin, p.name))) }
+        if p.library { println(join(a, "Library    ", app_source_path(m.mem, m, p))) }
+        else { println(join(a, "Command    ", command_path(a, m, p.name))) }
     } else { println("Not installed") }
 }
 
@@ -119,9 +121,12 @@ fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
 
 fn command(argc: i64, argv: **u8) -> i64 {
     let cmd = if argc == 1 { "tui" } else { argv[1] }
-    if equal(cmd, "--version") { println("jpm 0.1.0"); return 0 }
+    if equal(cmd, "--version") { println("jpm 0.2.0"); return 0 }
     if equal(cmd, "--help") || equal(cmd, "-h") { return usage(1) }
+    if equal(cmd, "--link-tools") && argc == 3 { return link_tools(arena(), argv[2]) }
     let m = manager(arena(), argv + argc + 1)
+    if equal(cmd, "--ui-job") && (argc == 6 || argc == 7) { return ui_job(m, argc, argv) }
+    if equal(cmd, "--prepare") && argc == 3 { return prepare_install(m, argv[2]) }
     if equal(cmd, "init") { return manage_packages(m.mem, m.env, argc, argv) }
     if equal(cmd, "deps") { return project_deps(m, argc - 1, argv + 1) }
     if equal(cmd, "doctor") && argc == 2 { return doctor(m) }
@@ -148,7 +153,7 @@ fn command(argc: i64, argv: **u8) -> i64 {
     if equal(cmd, "path") && argc == 3 {
         let p = installed(m, argv[2])
         if p == null { fail("not installed") }
-        let path = app_source_path(m, p)
+        let path = app_source_path(m.mem, m, p)
         if p.binary && file_kind(m.mem, path) != DIRECTORY {
             fail(join(m.mem, "source not cached, use jpm update ", join(m.mem, p.name, " --source")))
         }
@@ -190,4 +195,7 @@ fn command(argc: i64, argv: **u8) -> i64 {
     return usage(2)
 }
 
-fn main(argc: i64, argv: **u8) -> i64 { command(argc, argv) }
+fn main(argc: i64, argv: **u8) -> i64 {
+    launch_if_managed(argc, argv)
+    command(argc, argv)
+}

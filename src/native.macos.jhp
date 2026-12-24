@@ -1,0 +1,21 @@
+include "native.unix.jhp"
+
+fn store_descriptor(m: *Manager) -> i64 {
+    os_open_flags(m.home, 0x100100, 0) // O_DIRECTORY | O_NOFOLLOW
+}
+
+fn symlink(src: *u8, dst: *u8) -> bool {
+    let link = __jihoop_import(symlink) as cfn(*u8, *u8) -> i32
+    link(src, dst) == 0
+}
+
+fn swap_installation(stage: *u8, dir: *u8) -> bool {
+    let rename = __jihoop_import(renamex_np) as cfn(*u8, *u8, u32) -> i32
+    rename(stage, dir, 2) == 0 // RENAME_SWAP
+}
+
+fn execute(m: *Manager, program: *u8, args: **u8) {
+    let run = __jihoop_import(execve) as cfn(*u8, **u8, **u8) -> i32
+    run(program, args, m.env)
+    fail(join(m.mem, "cannot run ", args[0]))
+}

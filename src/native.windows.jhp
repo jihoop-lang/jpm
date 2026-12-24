@@ -1,0 +1,127 @@
+// Lock a stable file. Replacing an app directory must never release the
+// store lock. Open the final reparse point itself, never its target.
+fn store_descriptor(m: *Manager) -> i64 {
+    let path = file_at(m.mem, m.home, "install.lock")
+    let kind = file_kind(m.mem, path)
+    if kind != 0 && kind != REGULAR_FILE { return -1 }
+    win_open(path, 0xc0000000, 3, 4, 0x00200000)
+}
+
+// A program's resources are relative to its real image. Launch that image
+// from the payload using a copy of jpm in bin. No command interpreter,
+// PATH search, Developer Mode or environment variable is involved.
+fn stage_program(a: *Arena, stage: *u8, path: *u8) -> bool {
+    new_file(file_at(a, stage, "program"), path, length(path))
+}
+
+fn read_program(a: *Arena, path: *u8) -> *u8 {
+    if file_kind(a, path) != REGULAR_FILE { return null }
+    read_text_file(a, path)
+}
+
+fn install_command(a: *Arena, dir: *u8, link: *u8) -> bool {
+    let exe = host_path.executable(a)
+    if exe == null { return false }
+    let image = files.read(a, exe, MAX_DOWNLOAD)
+    let tmp = file_at(a, dir, "launcher.exe")
+    var hash = zeroed([65]u8)
+    if image == null || !sha256.hex(&hash, image.data, image.len) ||
+       !new_file(file_at(a, dir, "launcher.sha256"), &hash[0], 64) ||
+       !new_file(tmp, image.data, image.len) { return false }
+    os_rename_new(tmp, link) == 0
+}
+
+fn is_launcher(a: *Arena, dir: *u8, command: *u8) -> bool {
+    let path = file_at(a, dir, "launcher.sha256")
+    if file_kind(a, path) != REGULAR_FILE || file_kind(a, command) != REGULAR_FILE { return false }
+    let saved = files.read(a, path, 64)
+    if saved == null || saved.len != 64 { return false }
+    let scratch = arena()
+    let image = files.read(scratch, command, MAX_DOWNLOAD)
+    var hash = zeroed([65]u8)
+    let ok = image != null && sha256.hex(&hash, image.data, image.len) && equal_bytes(saved.data, &hash[0], 64)
+    release(scratch)
+    ok
+}
+
+fn owned(m: *Manager, name: *u8) -> bool {
+    is_launcher(m.mem, app_dir(m, name), command_path(m.mem, m, name))
+}
+
+fn execute(m: *Manager, program: *u8, args: **u8) {
+    var cmd = host_process.command(args, m.env)
+    cmd.program = program
+    let status = host_process.run(m.mem, &cmd)
+    if status.error != 0 { fail(join(m.mem, "cannot run ", program)) }
+    exit(status.code)
+}
+
+fn launch_if_managed(argc: i64, argv: **u8) {
+    let a = arena()
+    let exe = host_path.executable(a)
+    if exe != null {
+        let bin = dir_name(a, exe)
+        let file = final_component(exe)
+        let n = length(file)
+        if reserved_component(final_component(bin), length(final_component(bin)), "bin") &&
+           n > 4 && reserved_component(file + n - 4, 4, ".exe") {
+            let name = substring(a, file, n - 4)
+            let apps = file_at(a, dir_name(a, bin), "share/jpm/apps")
+            let dir = file_at(a, apps, name)
+            if package_name(name) && file_kind(a, dir) == DIRECTORY &&
+               file_kind(a, file_at(a, dir, "launcher.sha256")) != 0 {
+                let program = program_path(a, dir)
+                if program == null || !is_launcher(a, dir, exe) ||
+                   file_kind(a, file_at(a, dir, "receipt")) != REGULAR_FILE {
+                    fail(join(a, "invalid installation of ", name))
+                }
+                var m = zeroed(Manager)
+                m.mem = a
+                m.env = argv + argc + 1
+                execute(&m, program, argv)
+            }
+        }
+    }
+    release(a)
+}
+
+// Windows has no directory exchange. Keep the previous tree recoverable
+// until the second exclusive rename succeeds, then discard only that tree.
+fn replace_installation(a: *Arena, stage: *u8, dir: *u8) -> bool {
+    let marker = file_at(a, dir, "launcher.sha256")
+    if file_kind(a, marker) == REGULAR_FILE {
+        let hash = files.read(a, marker, 64)
+        if hash == null || hash.len != 64 ||
+           !new_file(file_at(a, stage, "launcher.sha256"), hash.data, 64) { return false }
+    }
+    let old = join(a, stage, ".old")
+    if os_rename_new(dir, old) != 0 { return false }
+    if os_rename_new(stage, dir) != 0 {
+        if os_rename_new(old, dir) != 0 { fail(join(a, "restore the previous installation from ", old)) }
+        return false
+    }
+    clear_stage(a, old)
+    true
+}
+
+// A compiler can be installed before its optional libraries. Its
+// lib/NAME.path points to apps/NAME/source, whose source.path tracks the
+// current checkout. Neither marker needs a privileged directory symlink.
+fn library_link(a: *Arena, src: *u8, dst: *u8) -> bool {
+    if path_root(src) < 3 || length(src) >= 98304 || !plain_text(src) || file_kind(a, dst) != 0 { return false }
+    new_file(join(a, dst, ".path"), src, length(src))
+}
+
+fn library_ok(a: *Arena, link: *u8, source: *u8) -> bool {
+    if file_kind(a, link) != 0 { return false }
+    let target = library_directory(a, link)
+    target != null && equal(target, source)
+}
+
+fn unlink_entry(path: *u8) -> bool {
+    if os_file_info(path, false).kind == OS_SYMLINK && os_rmdir(path) == 0 { return true }
+    os_remove(path) == 0
+}
+
+// In a checkout Windows discovers sibling tools directly.
+fn link_tools(a: *Arena, jbuild: *u8) -> i64 { 0 }

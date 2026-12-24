@@ -62,21 +62,21 @@ fn draw_input(f: *ui.Frame, y: i64, prompt: *u8, value: *u8) {
 
 fn draw_tabs(f: *ui.Frame, v: *View) {
     let m = v.m
-    let a = f.mem
+    let a = v.frame
     let w = f.cols
     ui.fill(f, 0, 0, w, 1, ink(INK, PANEL))
     ui.fill(f, 1, 0, 7, 1, bold(PAPER, MINT))
     ui.text(f, 2, 0, "◆ jpm", bold(PAPER, MINT))
     left(f, 10, 0, w - 18, tr(m, "Program manager", "프로그램 관리"), bold(INK, PANEL))
     if w >= 56 {
-        let source = if linux_env(m.env, "JPM_CATALOG=") == null { "jihoop-lang" } else { tr(m, "Local", "로컬") }
+        let source = if environment.nonempty(m.env, "JPM_CATALOG") == null { "jihoop-lang" } else { tr(m, "Local", "로컬") }
         right(f, w - 24, 0, 14, source, ink(MINT, PANEL))
     }
     right(f, w - 8, 0, 6, tr(m, "l  EN", "l  KO"), ink(FAINT, PANEL))
     if v.mode == SEARCH { draw_input(f, 2, "/ ", v.query); return }
     if v.mode == ADD { draw_input(f, 2, tr(m, "Source", "경로"), v.input); return }
-    let all = join(a, tr(m, "All ", "전체 "), ui.decimal(a, v.total))
-    let installed_tab = join(a, tr(m, "Installed ", "설치됨 "), ui.decimal(a, v.count))
+    let all = join(a, tr(m, "All ", "전체 "), int_string(a, v.total))
+    let installed_tab = join(a, tr(m, "Installed ", "설치됨 "), int_string(a, v.count))
     let x = ui.text(f, 2, 2, all, if v.only { ink(FAINT, PAPER) } else { bold(MINT, PAPER) }) + 5
     let end = x + ui.text(f, x, 2, installed_tab, if v.only { bold(MINT, PAPER) } else { ink(FAINT, PAPER) })
     let q = if v.query[0] == 0 { tr(m, "/ Search", "/ 검색") } else { join(a, "/ ", v.query) }
@@ -85,10 +85,10 @@ fn draw_tabs(f: *ui.Frame, v: *View) {
 
 fn draw_list(f: *ui.Frame, v: *View, w: i64, h: i64) {
     let m = v.m
-    let a = f.mem
+    let a = v.frame
     left(f, 2, 4, w - 12, tr(m, "PACKAGES", "패키지"), bold(FAINT, PAPER))
     let pos = if v.size == 0 { 0 } else { v.index + 1 }
-    right(f, w - 13, 4, 11, join(a, ui.decimal(a, pos), join(a, " / ", ui.decimal(a, v.size))), ink(FAINT, PAPER))
+    right(f, w - 13, 4, 11, join(a, int_string(a, pos), join(a, " / ", int_string(a, v.size))), ink(FAINT, PAPER))
     if v.size == 0 {
         left(f, 2, 5, w - 4, tr(m, "No packages found", "패키지가 없습니다"), ink(INK, PAPER))
         return
@@ -112,7 +112,7 @@ fn draw_list(f: *ui.Frame, v: *View, w: i64, h: i64) {
 }
 
 fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
-    let a = f.mem
+    let a = v.frame
     let m = v.m
     let w = width - 4
     let col = x + 2
@@ -141,7 +141,7 @@ fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
     }
     var summary = describe(m, p)
     if summary == p.dep.location && ready && h >= 10 {
-        summary = if p.library { file_at(a, m.apps, join(a, p.name, "/source")) } else { file_at(a, m.bin, p.name) }
+        summary = if p.library { app_source_path(a, m, p) } else { command_path(a, m, p.name) }
     }
     wrap(f, col, top + 3, w, 2, summary, ink(INK, PANEL))
     if h >= 10 {
@@ -163,7 +163,7 @@ fn draw_details(f: *ui.Frame, v: *View, x: i64, y: i64, width: i64, h: i64) {
 
 fn draw_actions(f: *ui.Frame, v: *View) {
     let m = v.m
-    let a = f.mem
+    let a = v.frame
     let y = f.rows - 3
     let w = f.cols - 4
     var keys = tr(m, "↑↓ Move   Tab View   / Search   a Add   ? Help   q Quit", "↑↓ 이동   Tab 전환   / 검색   a 추가   ? 도움말   q 종료")
@@ -213,6 +213,7 @@ fn draw_actions(f: *ui.Frame, v: *View) {
 }
 
 fn paint(v: *View, term: *ui.Session, display: *ui.Screen) -> bool {
+    reset_arena(v.frame)
     let f = ui.begin(display, term.rows, term.cols)
     if f == null { return false }
     ui.fill(f, 0, 0, f.cols, f.rows, ink(INK, PAPER))

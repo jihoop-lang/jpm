@@ -1,5 +1,4 @@
-import libjihoop.numbers { LINUX_NR_SYMLINKAT }
-import std.directory { open_dir, next_file, close_dir }
+import "@jihoop/lib/std/directory.jhp" { open_dir, next_file, close_dir }
 
 // Only jpm owns the installation prefix and its links. A payload contains
 // the complete, relocatable tree provided by jbuild or a verified release.
@@ -33,34 +32,42 @@ fn remove_payload(a: *Arena, dir: *u8, depth: i64) -> bool {
         let path = file_at(a, dir, item.name)
         if file_kind(a, path) == DIRECTORY {
             if !remove_payload(a, path, depth + 1) { return false }
-        } else if syscall(LINUX_NR_UNLINKAT, -100, path, 0) != 0 { return false }
+        } else if !unlink_entry(path) { return false }
         item = item.next
     }
-    return syscall(LINUX_NR_UNLINKAT, -100, dir, 0x200) == 0
-}
-
-fn symlink(src: *u8, dst: *u8) -> bool {
-    return syscall(LINUX_NR_SYMLINKAT, src, -100, dst) == 0
+    return os_rmdir(dir) == 0
 }
 
 fn program_target(a: *Arena, dir: *u8) -> *u8 {
-    let link = linux_link(a, file_at(a, dir, "program"))
+    let link = read_program(a, file_at(a, dir, "program"))
     let prefix = "payload/bin/"
-    if link == null || !has_prefix(link, prefix) || !package_name(link + length(prefix)) { return null }
+    if link == null || !has_prefix(link, prefix) { return null }
+    var name = link + length(prefix)
+    let ext = target_info(HOST_TARGET).extension
+    if !has_suffix(name, ext) { return null }
+    if ext[0] != 0 { name = substring(a, name, length(name) - length(ext)) }
+    if !package_name(name) { return null }
     return link
 }
 
-fn valid_program(a: *Arena, dir: *u8) -> bool {
+fn program_path(a: *Arena, dir: *u8) -> *u8 {
     let link = program_target(a, dir)
     var path = file_at(a, dir, "program")
     if link != null {
         if file_kind(a, file_at(a, dir, "payload")) != DIRECTORY ||
-           file_kind(a, file_at(a, dir, "payload/bin")) != DIRECTORY { return false }
+           file_kind(a, file_at(a, dir, "payload/bin")) != DIRECTORY { return null }
         path = file_at(a, dir, link)
     }
-    // Also accept the plain executable used by older installations.
+    // On Linux, also accept the plain executable used by older installations.
+    if link == null && !linux_target(HOST_TARGET) { return null }
     let info = os_file_info(path, false)
-    return info.status == 0 && info.kind == REGULAR_FILE && (info.mode & 0o100) != 0
+    if info.status != 0 || info.kind != REGULAR_FILE { return null }
+    if HOST_TARGET != WINDOWS && (info.mode & 0o100) == 0 { return null }
+    path
+}
+
+fn valid_program(a: *Arena, dir: *u8) -> bool {
+    program_path(a, dir) != null
 }
 
 // Only read the installed package descriptor. Never infer resources or
@@ -78,7 +85,7 @@ fn link_payload(m: *Manager, p: *App, stage: *u8, expected: *u8) {
         fail("package identity mismatch")
     }
     require_word(r, "arch")
-    if !equal(read_string(r), arch_name(HOST_TARGET)) { fail("package architecture mismatch") }
+    if !equal(read_string(r), package_arch()) { fail("package architecture mismatch") }
     if p.binary {
         if p.entry != null && !equal(pkg.entry, p.entry) { fail("package entry mismatch") }
         require_word(r, "commit")
@@ -93,14 +100,16 @@ fn link_payload(m: *Manager, p: *App, stage: *u8, expected: *u8) {
         let name = read_string(r)
         let lib = file_at(a, root, "lib")
         if !valid_alias(name) || file_kind(a, lib) != DIRECTORY ||
-           !symlink(file_at(a, app_dir(m, name), "source"), file_at(a, lib, name)) {
+           !library_link(a, file_at(a, app_dir(m, name), "source"), file_at(a, lib, name)) {
             fail("cannot link package library")
         }
     }
     if r.tok.kind != TK_EOF { error(r.tok, "unexpected package metadata") }
-    if !symlink(join(a, "payload/bin/", pkg.name), file_at(a, stage, "program")) ||
+    let file = executable_path(a, pkg.name, HOST_TARGET)
+    if !stage_program(a, stage, join(a, "payload/bin/", file)) ||
        !valid_program(a, stage) { fail("missing package executable") }
-    if p.binary && !host_executable(a, file_at(a, root, file_at(a, "bin", pkg.name))) {
-        fail("expected a native Linux executable for this host")
+    if (p.binary || HOST_TARGET == WINDOWS) && !host_executable(a, file_at(a, root, file_at(a, "bin", file))) {
+        if linux_target(HOST_TARGET) { fail("expected a native Linux executable for this host") }
+        fail(join(a, "expected a native executable for ", package_arch()))
     }
 }

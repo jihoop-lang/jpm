@@ -9,7 +9,7 @@ fn github_data(m: *Manager, url: *u8, optional: bool) -> *Source {
     if fd < 0 { fail("cannot stage GitHub response") }
     var args = ["curl", "-q", "-sSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "30",
                 "--max-filesize", "4194304", "--write-out", "%{http_code}", "--", url, null]
-    let ok = linux_run(a, linux_env(m.env, "PATH"), m.env, &args[0], fd, "GitHub downloads require curl on PATH")
+    let ok = run_tool(a, m.env, &args[0], fd, "GitHub downloads require curl on PATH")
     let data = if os_close(fd) == 0 && ok { read_text_file(a, path) } else { null }
     os_unlink(path)
     if data == null || length(data) < 3 { fail(join(a, "cannot read ", url)) }
@@ -82,7 +82,7 @@ fn discover(m: *Manager, known: *App, snapshot: *Buffer) -> i64 {
         page += 1
     }
     var list = known
-    let bundled = bundled_catalog(a)
+    let bundled = bundled_catalog(m)
     while names != null {
         let name = names.name
         names = names.next

@@ -23,17 +23,23 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     mkdir "$dest/downloads"
     # A first install can build from source without changing the user's PATH.
     # The builder is the same checkout used by the setup action.
-    for arch in x86_64 aarch64; do
-        name=jpm-v$version-$arch-linux
+    for target in x86_64-linux aarch64-linux aarch64-macos x86_64-windows; do
+        name=jpm-v$version-$target
         root=$work/$name
-        "$JBUILD" stage --offline --target "$arch" --dest "$root"
-        "$JBUILD" -C "$builder" stage --offline --target "$arch" --dest "$work/builder-$arch"
-        "$JBUILD" -C "$core" stage --offline --target "$arch" --dest "$work/compiler-$arch" \
+        build=$work/builder-$target
+        tools=$work/compiler-$target
+        case "$target" in
+            *-windows) ext=.exe ;;
+            *) ext= ;;
+        esac
+        "$JBUILD" stage --offline --target "$target" --dest "$root"
+        "$JBUILD" -C "$builder" stage --offline --target "$target" --dest "$build"
+        "$JBUILD" -C "$core" stage --offline --target "$target" --dest "$tools" \
             --entry compiler/main.jhp --name jihoop
-        cp "$work/builder-$arch/bin/jbuild" "$work/compiler-$arch/bin/jihoop" "$root/bin/"
-        cp -R "$core/lib" "$root/"
-        cp "$core/LICENSE" "$root/LICENSE-jihoop"
-        cp "$builder/LICENSE" "$root/LICENSE-jbuild"
+        cp "$build/bin/jbuild$ext" "$tools/bin/jihoop$ext" "$root/bin/"
+        cp -R "$tools/lib" "$tools/docs" "$root/"
+        cp "$tools/LICENSE" "$root/LICENSE-jihoop"
+        cp "$build/LICENSE" "$root/LICENSE-jbuild"
         tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
             --format=gnu -cf "$work/archive.tar" -C "$work" "$name"
         gzip -n -9 -c "$work/archive.tar" > "$dest/downloads/$name.tar.gz"

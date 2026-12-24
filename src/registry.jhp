@@ -12,6 +12,20 @@ fn org_package(a: *Arena, p: *App) -> bool {
     return package_name(substring(a, name, length(name) - 4))
 }
 
+// The registry predates platform metadata. Match the official repository
+// even under a command alias. Local programs may use the same name.
+fn official_shell(p: *App) -> bool {
+    p.dep.git && !p.library && (equal(p.dep.location, "https://github.com/jihoop-lang/jsh.git") ||
+        equal(p.dep.location, "https://github.com/jihoop-lang/jsh"))
+}
+
+fn unsupported_program(m: *Manager, p: *App) -> *u8 {
+    if HOST_TARGET == WINDOWS && official_shell(p) {
+        return tr(m, "jihoop-lang/jsh supports Linux and macOS only", "jihoop-lang/jsh는 Linux와 macOS에서만 실행됩니다")
+    }
+    null
+}
+
 fn read_catalog(a: *Arena, s: *Source, official: bool) -> *App {
     var list: *App = null
     let dir = dir_name(a, s.path)
@@ -34,8 +48,9 @@ fn read_catalog(a: *Arena, s: *Source, official: bool) -> *App {
 // registry usable and prefer the bundled data on the first run after upgrade.
 fn registry_path(m: *Manager) -> *u8 { return file_at(m.mem, m.home, "registry-v2.jpm") }
 
-fn bundled_catalog(a: *Arena) -> *App {
-    let exe = linux_link(a, "/proc/self/exe")
+fn bundled_catalog(m: *Manager) -> *App {
+    let a = m.mem
+    let exe = m.exe
     if exe == null { return null }
     let dir = dir_name(a, exe)
     var file = file_at(a, dir, "registry.jpm")
@@ -50,7 +65,7 @@ fn official_catalog(m: *Manager, required: bool) -> *App {
     let a = m.mem
     var file = registry_path(m)
     if !regular_file(a, file) {
-        let bundled = bundled_catalog(a)
+        let bundled = bundled_catalog(m)
         if bundled != null { return bundled }
         file = file_at(a, m.home, "registry.jpm")
         if !regular_file(a, file) {
@@ -63,7 +78,7 @@ fn official_catalog(m: *Manager, required: bool) -> *App {
 
 fn catalog(m: *Manager) -> *App {
     let a = m.mem
-    let custom = linux_env(m.env, "JPM_CATALOG=")
+    let custom = environment.nonempty(m.env, "JPM_CATALOG")
     if custom != null {
         let here = project_directory(a, ".")
         if here == null { fail("cannot resolve current directory") }
@@ -95,7 +110,7 @@ fn registry_item(m: *Manager, value: *u8) -> *App {
         if scoped { fail("expected jihoop-lang/NAME") }
         return null
     }
-    if !scoped && linux_env(m.env, "JPM_CATALOG") != null { return find_app(catalog(m), name) }
+    if !scoped && environment.nonempty(m.env, "JPM_CATALOG") != null { return find_app(catalog(m), name) }
     let known = find_app(official_catalog(m, false), name)
     if known != null || !scoped { return known }
     return org_app(m.mem, name)
@@ -104,7 +119,7 @@ fn registry_item(m: *Manager, value: *u8) -> *App {
 include "discover.jhp"
 
 fn sync_registry(m: *Manager) -> *u8 {
-    if linux_env(m.env, "JPM_CATALOG=") != null { fail("unset JPM_CATALOG to sync jihoop-lang") }
+    if environment.nonempty(m.env, "JPM_CATALOG") != null { fail("unset JPM_CATALOG to sync jihoop-lang") }
     let a = m.mem
     let lock = lock_store(m)
     let index = org_app(a, "jpm")

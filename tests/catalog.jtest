@@ -10,15 +10,17 @@ group registry "Organization registry and local Git mirrors" {
     test bundled "Validate repository links and each built-in package name" {
         script `
             let names = [row.split_once("\t")[0] for row in jpm(["search"]).trim().split("\n")]
-            for name in ["folio", "gui", "jbuild", "jihoop", "jihoop-script", "jpm", "jsh", "jterm", "jway", "libmath", "tui"] {
+            for name in ["folio", "gui", "jbuild", "jem", "jihoop", "jihoop-script", "jpm", "jsh", "jterm", "jway", "libmath", "tui"] {
                 assert(name in names, name)
             }
             for name in names { assert("https://github.com/jihoop-lang/" in jpm(["info", name])) }
             assert("jterm" in jpm(["search", "터미널"]))
             assert("jway" in jpm(["search", "headless"]))
             assert("gui" in jpm(["search", "Vulkan"]))
+            assert("jem" in jpm(["search", "editor"]))
+            assert("jem" in jpm(["search", "편집"]))
             let wayland = jpm(["search", "Wayland"])
-            assert("gui" in wayland && "jterm" in wayland)
+            assert("gui" in wayland && "jem" in wayland && "jterm" in wayland)
         `
     }
     test upgrade "Prefer bundled projects over a stale cache and preserve the cache for older clients" {
@@ -384,6 +386,39 @@ group terminal "Interactive package management in a private PTY" {
             let settings = {key: official[key] for key in ["PATH", "JPM_PREFIX", "JIHOOP", "TEST_GIT", "TEST_ORG"]}
             session(90, 25, interact, argv=[root + "/out/jpm"], env=settings, cwd=work)
             assert(jpm(["run", "fresh"]) == "first\n")
+        ` timeout 20
+    }
+    test cancel "Stop a running build, leave no staging directory and release the store lock" {
+        script `
+            import "testing/client.jhps" { command }
+            let folder = work + "/book"
+            let ready = work + "/ready"
+            project(folder)
+            write_text(work + "/apps", 'app "book" path "book" about "Books"\n')
+            config.JPM_CATALOG = work + "/apps"
+            let settings = {key: value for key, value in config.items()}
+            settings.JBUILD = work + "/waiting-builder"
+            settings.READY = ready
+            settings.WAITING = work + "/waiting"
+            write_text(settings.JBUILD, '#!/bin/sh\n: > "$READY"\nexec cat "$WAITING"\n')
+            command(["chmod", "700", settings.JBUILD])
+            command(["mkfifo", settings.WAITING])
+            fn interact(fd, slave, pid, writer) {
+                let until = frame_reader(fd)
+                until(b"Books")
+                send(fd, b"\ry")
+                let end = monotonic_ns() + 4000000000
+                while !exists(ready) && monotonic_ns() < end { sleep_ms(5) }
+                assert(exists(ready))
+                send(fd, b"\x1b")
+                until(b"Cancelled")
+                send(fd, b"q")
+            }
+            session(90, 25, interact, argv=[root + "/out/jpm"], env=settings, cwd=work)
+            for name in listdir(prefix + "/share/jpm") { assert(!name.starts_with("install.tmp.")) }
+            assert(check(["list"]) == "")
+            check(["install", "book", "--offline"])
+            assert(check(["run", "book"]) == "first\n")
         ` timeout 20
     }
     test lifecycle "Paste a Korean query, cancel, install, update, remove, resize and restore terminal modes" {

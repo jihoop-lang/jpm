@@ -5,7 +5,7 @@ group release "Verified GitHub releases and source selection" {
         prelude `
             import "testing/client.jhps" { command, work, check, git, offline }
             import "testing/registry.jhps" { org, official, jpm }
-            import "testing/releases.jhps" { repo, home, payload, tree, setup, source, filename, package, no_tools }
+            import "testing/releases.jhps" { repo, home, payload, tree, setup, source, filename, package, archive, no_tools }
             let first = setup()
         `
     }
@@ -167,6 +167,30 @@ group release "Verified GitHub releases and source selection" {
             package(first)
             assert("invalid release archive" in jpm(["install", "demo"], 1))
             assert(jpm(["list"]) == "" && !exists(home + "/sources"))
+        `
+    }
+    test names "Reject traversal, absolute paths and duplicate files even with a matching digest" {
+        script `
+            package(first)
+            for name in ["../outside", "/outside", "./bin/demo", "./.git/config"] {
+                archive(first, ["--transform=s|^./assets/message$|" + name + "|"])
+                assert("invalid release archive" in jpm(["install", "demo"], 1))
+                assert(!exists(payload) && jpm(["list"]) == "")
+            }
+            for name in listdir(home) { assert(!name.starts_with("install.tmp.")) }
+        `
+    }
+    test format "Reject special permission bits, hard links and non-USTAR records" {
+        script `
+            package(first)
+            for option in ["--mode=4755", "--format=gnu"] {
+                archive(first, [option])
+                assert("invalid release archive" in jpm(["install", "demo"], 1))
+            }
+            command(["ln", tree + "/assets/message", tree + "/assets/other"])
+            archive(first)
+            assert("invalid release archive" in jpm(["install", "demo"], 1))
+            assert(jpm(["list"]) == "" && !exists(payload))
         `
     }
     test builder "Pass the entry, alias, destination and offline selection as literal jbuild arguments" {

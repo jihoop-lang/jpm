@@ -1,3 +1,10 @@
+include "archive.jhp"
+
+fn package_arch() -> *u8 {
+    if linux_target(HOST_TARGET) { return arch_name(HOST_TARGET) }
+    target_info(HOST_TARGET).name
+}
+
 // Only an exact Git revision and the host architecture can select a
 // release. A missing checksum means no such build. Other errors are fatal.
 struct Artifact {
@@ -26,7 +33,7 @@ fn find_release(m: *Manager, p: *App) -> *Artifact {
     let asset = alloc_one(Artifact, a)
     asset.repo = substring(a, repo, length(repo) - 4)
     let stem = join(a, asset.repo, join(a, "-", id))
-    asset.name = join(a, stem, join(a, "-", join(a, arch_name(HOST_TARGET), "-linux.tar.gz")))
+    asset.name = join(a, stem, join(a, "-", join(a, target_info(HOST_TARGET).name, ".tar.gz")))
     let parent = file_at(a, m.home, "binaries")
     asset.cache = file_at(a, parent, asset.name)
     if file_kind(a, parent) == DIRECTORY && file_kind(a, asset.cache) == DIRECTORY {
@@ -58,88 +65,49 @@ fn find_release(m: *Manager, p: *App) -> *Artifact {
     return asset
 }
 
-fn archive_digest(m: *Manager, path: *u8, checksum: *u8) -> bool {
-    let a = m.mem
-    let fd = os_memfd("jpm-sha256")
-    if fd < 0 { return false }
-    var args = ["sha256sum", "--zero", "--", path, null]
-    let bytes = alloc(a, 64)
-    let ok = linux_run(a, "/usr/bin:/bin", m.env, &args[0], fd, "cannot run sha256sum") &&
-        os_read_at(fd, bytes, 64, 0) == 64 && equal_bytes(bytes, checksum, 64)
-    os_close(fd)
-    return ok
+// Check the native header independently of the filename and descriptor.
+// PE starts with a DOS stub whose e_lfanew points to the COFF header.
+fn read_header(fd: i64, h: *u8) -> bool {
+    var pos = 0
+    while pos < 64 {
+        let n = os_read(fd, h + pos, 64 - pos)
+        if n == -4 { continue }
+        if n <= 0 { return false }
+        pos += n
+    }
+    true
 }
 
-// Verify the actual ELF64 program before updating the command link. The
-// release filename and the descriptor also carry the architecture.
+fn executable_header(fd: i64, h: *u8, size: i64) -> bool {
+    if !read_header(fd, h) { return false }
+    if HOST_TARGET == MACOS {
+        return little32(h) == 0xfeedfacf && little32(h + 4) == 0x0100000c &&
+            little32(h + 12) == 2 && little32(h + 16) > 0 &&
+            little32(h + 20) >= little32(h + 16) * 8 && little32(h + 20) <= size - 32
+    }
+    if HOST_TARGET == WINDOWS {
+        let offset = little32(h + 60)
+        if little16(h) != 0x5a4d || offset < 64 || offset > size - 64 ||
+           os_seek(fd, offset, 0) != offset || !read_header(fd, h) { return false }
+        let sections = little16(h + 6)
+        let optional = little16(h + 20)
+        return little32(h) == 0x4550 && little16(h + 4) == 0x8664 && sections > 0 &&
+            optional >= 112 && offset + 24 + optional + sections * 40 <= size &&
+            (little16(h + 22) & 0x2002) == 2 && little16(h + 24) == 0x20b
+    }
+    let machine = if HOST_TARGET == X86_64 { 62 } else { 183 }
+    equal_bytes(h, "\x7fELF", 4) && h[4] == 2 && h[5] == 1 && h[6] == 1 &&
+        little16(h + 16) == 2 && little16(h + 18) == machine
+}
+
 fn host_executable(a: *Arena, path: *u8) -> bool {
+    let info = os_file_info(path, false)
+    if info.status != 0 || info.kind != REGULAR_FILE { return false }
     let fd = os_open(path)
     if fd < 0 { return false }
-    let h = alloc(a, 64)
-    let n = os_read_at(fd, h, 64, 0)
+    let ok = executable_header(fd, alloc(a, 64), info.size)
     os_close(fd)
-    let machine = if HOST_TARGET == X86_64 { 62 } else { 183 }
-    return n == 64 && h[0] == 127 && equal_bytes(h + 1, "ELF", 3) &&
-        h[4] == 2 && h[5] == 1 && h[6] == 1 && h[16] == 2 && h[17] == 0 &&
-        (h[18] as i64) == machine && h[19] == 0
-}
-
-// Inspect GNU tar's numeric, escaped listing before extraction. The jbuild
-// tree contains only directories and regular files. Reject link targets,
-// special modes, traversal, and trees larger than the installer can clean.
-fn safe_tree(a: *Arena, path: *u8, env: **u8) -> bool {
-    let fd = os_memfd("jpm-contents")
-    if fd < 0 { return false }
-    var args = ["tar", "--numeric-owner", "--utc", "--quoting-style=escape", "-tvzf", path, null]
-    let ok = linux_run(a, "/usr/bin:/bin", env, &args[0], fd, "cannot run GNU tar")
-    let info = os_fd_info(fd)
-    if !ok || info.status != 0 || info.size < 1 || info.size > 4194304 { os_close(fd); return false }
-    let data = alloc(a, info.size + 1)
-    let n = os_read_at(fd, data, info.size, 0)
-    os_close(fd)
-    if n != info.size { return false }
-    var total = 0
-    var pos = 0
-    while pos < n {
-        let dir = data[pos] == 'd'
-        if !dir && data[pos] != '-' { return false }
-        if dir && (pos + 4 > n || !equal_bytes(data + pos, "drwx", 4)) { return false }
-        // mode, numeric owner/group, byte count, UTC date, UTC time
-        var field = 0
-        while field < 5 {
-            let start = pos
-            var size = 0
-            while pos < n && data[pos] != ' ' && data[pos] != 10 {
-                if field == 0 && (data[pos] == 's' || data[pos] == 'S' || data[pos] == 't' || data[pos] == 'T') {
-                    return false
-                }
-                if field == 2 {
-                    if !ascii_digit(data[pos]) || size > 268435456 { return false }
-                    size = size * 10 + (data[pos] as i64) - 48
-                }
-                pos += 1
-            }
-            if pos == start || pos == n || data[pos] != ' ' { return false }
-            if field == 2 {
-                total += size
-                if total > 268435456 { return false }
-            }
-            while data[pos] == ' ' { pos += 1 }
-            field += 1
-        }
-        let start = pos
-        var depth = 0
-        while pos < n && data[pos] != 10 {
-            if data[pos] == '/' { depth += 1 }
-            pos += 1
-        }
-        if pos == n || pos == start || depth > 36 { return false }
-        let end = if dir && data[pos - 1] == '/' { pos - 1 } else { pos }
-        let name = substring(a, data + start, end - start)
-        if !(dir && equal(name, ".")) && !package_file(name) { return false }
-        pos += 1
-    }
-    return true
+    ok
 }
 
 fn unpack_release(m: *Manager, asset: *Artifact, stage: *u8, dest: *u8) {
@@ -152,20 +120,16 @@ fn unpack_release(m: *Manager, asset: *Artifact, stage: *u8, dest: *u8) {
         if fd < 0 { fail("cannot stage release download") }
         var args = ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
                     "--max-time", "120", "--max-filesize", "67108864", "--", asset.url, null]
-        let ok = linux_run(a, linux_env(m.env, "PATH"), m.env, &args[0], fd, "binary installation requires curl")
+        let ok = run_tool(a, m.env, &args[0], fd, "binary installation requires curl")
         if os_close(fd) != 0 || !ok { fail("release download failed") }
         init_file(a, file_at(a, dir, "sha256"), asset.checksum)
     }
-    if !regular_file(a, path) || !archive_digest(m, path, asset.checksum) { fail("release checksum mismatch") }
-    var env = ["PATH=/usr/bin:/bin", "LC_ALL=C", null]
-    if !safe_tree(a, path, &env[0]) { fail("invalid release archive") }
-    if os_mkdir(dest) != 0 { fail("cannot stage release") }
-    var args = ["tar", "--no-same-owner", "--no-same-permissions", "--keep-old-files", "-xzf", path, "-C", dest, null]
-    if !linux_run(a, "/usr/bin:/bin", &env[0], &args[0], 1, "cannot run GNU tar") { fail("cannot extract release") }
+    if !regular_file(a, path) { fail("release checksum mismatch") }
+    extract_archive(a, path, asset.checksum, dest)
 }
 
 fn cache_release(m: *Manager, asset: *Artifact, stage: *u8) {
     if asset.cached { return }
     make_dir(m.mem, dir_name(m.mem, asset.cache))
-    if os_rename(file_at(m.mem, stage, "download"), asset.cache) != 0 { fail("cannot cache release") }
+    if os_rename_new(file_at(m.mem, stage, "download"), asset.cache) != 0 { fail("cannot cache release") }
 }

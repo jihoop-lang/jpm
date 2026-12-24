@@ -4,17 +4,17 @@
 
 [한국어](README.ko.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
 
-Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native Linux commands. Run
+Install programs from [jihoop-lang](https://github.com/jihoop-lang) as native commands on Linux x86-64 and ARM64, macOS ARM64 or Windows x64. Run
 `jpm` for a keyboard-driven browser built with
 [jihoop-lang/tui](https://github.com/jihoop-lang/tui), or use the CLI.
 The [registry](registry.jpm) opens offline. You can install a project by
 repository name before it appears there. jpm installs GitHub release
 packages or asks [jbuild](https://github.com/jihoop-lang/jbuild) to build
-from source. It manages downloads, installation records and command links.
+from source. It manages downloads, installation records and commands.
 
 ## Install on Linux
 
-Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). Use Linux x86-64 or ARM64 with Git, curl, GNU tar, gzip and coreutils. Binary verification works with `sha256sum` from GNU coreutils or Ubuntu 26.04's uutils.
+Visit the [jpm website](https://jihoop-lang.github.io/jpm/) to review the [installer](https://jihoop-lang.github.io/jpm/install.sh). The Linux installer uses Git, curl, GNU tar, gzip and coreutils. The installer accepts `sha256sum` from GNU coreutils or Ubuntu 26.04's uutils.
 
 ```sh
 curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
@@ -36,14 +36,105 @@ jpm install jterm
 jterm -e jsh
 ```
 
+## Install on macOS and Windows
+
+Download your [macOS ARM64 or Windows x64 archive](https://jihoop-lang.github.io/jpm/#downloads)
+and [SHA256SUMS](https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS) to
+the same directory. Each archive contains jpm, the registry, jbuild, the
+Jihoop compiler, its libraries and its offline documentation. Keep the
+extracted directory together. Run the commands below in the download directory.
+
+On macOS, use Terminal.
+
+```sh
+bundle=jpm-v0.2.0-aarch64-macos
+awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS | shasum -a 256 -c - &&
+tar -xzf "$bundle.tar.gz" &&
+export PATH="$HOME/.local/bin:$PWD/$bundle/bin:$PATH" &&
+jpm doctor
+```
+
+On Windows, use PowerShell.
+
+```powershell
+$bundle = 'jpm-v0.2.0-x86_64-windows'
+$hash = (Get-FileHash "$bundle.tar.gz" -Algorithm SHA256).Hash
+if ("$hash  $bundle.tar.gz" -notin (Get-Content .\SHA256SUMS)) { throw 'Checksum mismatch' }
+tar.exe -xzf "$bundle.tar.gz"
+if ($LASTEXITCODE) { throw 'Extraction failed' }
+$env:Path = "$env:USERPROFILE\.local\bin;$PWD\$bundle\bin;$env:Path"
+jpm.exe doctor
+```
+
+The PATH changes last for this terminal session. Keep the user package
+directory first so managed commands take precedence over the bundled tools.
+To upgrade the bundle, extract the new version in a fresh directory and
+update PATH. User packages stay in `JPM_PREFIX`. Install Git and curl for
+online installs. The registry browser and local native builds work offline.
+
+## Build on macOS ARM64 or Windows x64
+
+Start in a jpm checkout with Git, a native [Jihoop compiler](https://github.com/jihoop-lang/jihoop)
+and [jbuild](https://github.com/jihoop-lang/jbuild) on PATH. Use a UTF-8
+terminal for the browser. GitHub downloads also use curl. Each program
+must support the current OS. The official jsh shell runs on Linux and
+macOS. The Wayland programs above require Linux.
+
+On macOS, run the following from a shell.
+
+```sh
+export JIHOOP="$(command -v jihoop)"
+export JBUILD="$(command -v jbuild)"
+jihoop fetch
+jbuild build
+out/jpm search folio
+out/jpm install . --source --offline
+export PATH="$HOME/.local/bin:$PATH"
+jpm doctor
+```
+
+On Windows, use PowerShell.
+
+```powershell
+$env:JIHOOP = (Get-Command jihoop.exe).Source
+$env:JBUILD = (Get-Command jbuild.exe).Source
+$env:JPM_PREFIX = "$env:USERPROFILE\.local"
+jihoop.exe fetch
+jbuild.exe build
+.\out\jpm.exe search folio
+.\out\jpm.exe install . --source --offline
+$env:Path = "$env:JPM_PREFIX\bin;$env:Path"
+jpm.exe doctor
+```
+
+These examples install jpm from the checkout. Keep it for subsequent
+updates. Install Jihoop Script as well to build `.jhps` programs. If
+moving a standalone jpm build elsewhere, keep [registry.jpm](registry.jpm)
+next to the executable for offline browsing.
+
 ## Choose a binary or source
 
 For a program in `jihoop-lang`, jpm resolves the requested Git commit and
-looks for a Linux package for that commit and CPU in the latest GitHub
+looks for a package for that commit, CPU and OS in the latest GitHub
 release. With `--tag` it checks that tag's release. It verifies the SHA-256,
 archive contents, package identity, revision and executable architecture
 before switching commands. A binary install skips the source checkout,
 jbuild and the compilers. Git is needed to resolve moving references.
+
+The release filename is `NAME-COMMIT-TARGET.tar.gz`, with a matching
+`.sha256` file. The targets are `x86_64-linux`, `aarch64-linux`,
+`aarch64-macos` and `x86_64-windows`. jpm checks the native ELF, Mach-O
+or PE header and decodes gzip with [compress](https://github.com/jihoop-lang/compress).
+It accepts only regular files and directories in USTAR, with limits of
+64 MiB compressed and 256 MiB of file data. Package installation needs
+no external tar or checksum command.
+
+The [jpm release packages](https://github.com/jihoop-lang/jpm/releases) for all four targets include the
+command and registry. For a first install, use the
+[website bundles](https://jihoop-lang.github.io/jpm/#downloads).
+They also include jbuild and Jihoop for building programs from source.
+To install jpm 0.2.0 from source, use jbuild 0.2.0 or later. Earlier
+versions cannot read the desktop `target` declarations in [release.jbuild](release.jbuild).
 
 If the release has no checksum for this build, jpm asks `jbuild stage` to
 prepare one host installation. A download or validation error stops the
@@ -51,9 +142,9 @@ install and preserves the previous command. Choose a method explicitly
 on install or when updating a single package.
 
 ```sh
-jpm install jterm --source
-jpm info jterm
-jpm update jterm --binary
+jpm install folio --source
+jpm info folio
+jpm update folio --binary
 ```
 
 `--binary` requires a matching release. `--source` skips release requests.
@@ -68,10 +159,10 @@ The program's `jihoop.jihoop`, `jihoop.lock` and optional `release.jbuild`
 determine what jbuild stages. It skips development targets and test fixtures.
 See [the recipe guide](https://github.com/jihoop-lang/jbuild#install-a-program-or-publish-a-release).
 
-## Build from source
+## Build from source on Linux
 
 Use Linux x86-64 or AArch64 with procfs, Git, curl and a UTF-8 terminal.
-jbuild uses the compiler and tui revisions in [jihoop.lock](jihoop.lock).
+jbuild uses the compiler, tui and compress revisions in [jihoop.lock](jihoop.lock).
 Leave `JIHOOP` unset to bootstrap that compiler. If you already manage
 an older compiler with jpm, select a current
 [Jihoop build](https://github.com/jihoop-lang/jihoop) with `JIHOOP`
@@ -87,6 +178,8 @@ cd jpm
 jbuild build
 out/jpm
 ```
+
+## Browser shortcuts
 
 | Key | Action |
 | --- | --- |
@@ -173,7 +266,8 @@ trying `jihoop-lang/NAME`. Use `./NAME` for a local path and
 | `jihoop`, `jihoop-script` | Compilers with their libraries and offline manuals |
 | `folio` | Static site generator with starter templates and assets |
 | `jbuild` | Build tool and test browser |
-| `jsh` | [Jihoop Shell](https://github.com/jihoop-lang/jsh) with pipeline previews |
+| `jem` | [Jem](https://github.com/jihoop-lang/jem), a Linux editor with an integrated terminal for Wayland. Install `jihoop-script` for extensions. |
+| `jsh` | [Jihoop Shell](https://github.com/jihoop-lang/jsh) with pipeline previews on Linux and macOS |
 | `jterm` | Wayland terminal emulator |
 | `gui` | Vulkan window and drawing demo with Korean fonts |
 | `jway` | Private headless Wayland compositor |
@@ -232,9 +326,16 @@ commit. Only install packages you trust. Installed programs run with your privil
 
 ## Configuration
 
-- `JPM_PREFIX` defaults to `$HOME/.local`. Use an absolute directory.
-  Commands in `bin/` point into `share/jpm/apps/NAME/`. An update exchanges
-  the installed directory and its receipt only after staging succeeds.
+- `JPM_PREFIX` defaults to `$HOME/.local`. Windows falls back to
+  `%USERPROFILE%\.local` when HOME has no absolute drive or share path.
+  Use an absolute directory. Each command in `bin/` runs its program in
+  `share/jpm/apps/NAME/`. Linux and macOS use symbolic links and exchange
+  directories after staging. Windows uses a native `NAME.exe` launcher,
+  verifies its digest before changing it, and keeps a backup until the
+  new directory is in place. Close running programs before updating or
+  removing them on Windows. Windows library references use `.path` files,
+  so Developer Mode is unnecessary. `jpm path NAME` prints the library's
+  source directory.
   Treat Git checkouts under `share/jpm/sources/` as read-only. Installed
   source libraries use them. Removal keeps source trees and verified
   archives under `share/jpm/binaries/` for offline reuse.
@@ -260,8 +361,15 @@ Use `jbuild test --list` to see every case and its location in the [test plan](b
 Read the setup and expectations with `jbuild test --show install/rollback`.
 Run `jbuild test install/rollback` for just that case or `jbuild test install` for the group.
 
-Run `jbuild test` with Jihoop Script to check the CLI, Git registry and
-package updates in temporary prefixes. The terminal tests use the
+The website build links to published downloads during local previews. Pages
+CI builds all four archives, checks their contents and runs
+`jbuild test bundle/tools` with the extracted tree in `out/bundle` on
+macOS and Windows.
+
+Run `jbuild test portable` on any supported host to exercise installation,
+argument passing, rollback, ownership and local dependencies without a shell
+or Jihoop Script. On Linux, run `jbuild test` with Jihoop Script to check
+the CLI, Git registry and package updates in temporary prefixes. The terminal tests use the
 [shared PTY driver](https://github.com/jihoop-lang/tui/tree/main/testing) from tui.
 `jbuild test release` uses local Git repositories and simulated downloads.
 With jterm, gui, tui, image and compress checked out alongside jpm,

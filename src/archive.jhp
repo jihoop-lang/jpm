@@ -1,0 +1,155 @@
+// jbuild emits USTAR with directories followed by their contents. Decode
+// that subset directly. A tar program's display format is not an archive
+// grammar, and listing and extracting a mutable path separately can race.
+import compress
+import "@jihoop/lib/std/file.jhp" as files
+import "@jihoop/lib/std/sha256.jhp" as sha256
+
+const MAX_DOWNLOAD: i64 = 67108864
+const MAX_EXPANDED: i64 = 268435456
+
+fn little16(p: *u8) -> i64 { p[0] as i64 | (p[1] as i64 << 8) }
+fn little32(p: *u8) -> i64 { little16(p) | (little16(p + 2) << 16) }
+
+fn zeros(p: *u8, n: i64) -> bool {
+    var i = 0
+    while i < n {
+        if p[i] != 0 { return false }
+        i += 1
+    }
+    true
+}
+
+fn tar_number(p: *u8, n: i64) -> i64 {
+    var i = 0
+    while i < n && p[i] == 32 { i += 1 }
+    let first = i
+    var value = 0
+    while i < n && p[i] >= '0' && p[i] <= '7' {
+        value = value * 8 + (p[i] as i64 - 48)
+        i += 1
+    }
+    if i == first { return -1 }
+    while i < n {
+        if p[i] != 0 && p[i] != 32 { return -1 }
+        i += 1
+    }
+    value
+}
+
+fn tar_string(a: *Arena, p: *u8, n: i64) -> *u8 {
+    var i = 0
+    while i < n && p[i] != 0 { i += 1 }
+    if !zeros(p + i, n - i) { return null }
+    substring(a, p, i)
+}
+
+fn tar_path(a: *Arena, h: *u8, dir: bool) -> *u8 {
+    let prefix = tar_string(a, h + 345, 155)
+    var name = tar_string(a, h, 100)
+    if prefix == null || name == null || name[0] == 0 { return null }
+    if prefix[0] != 0 { name = join(a, prefix, join(a, "/", name)) }
+    if dir && has_suffix(name, "/") { name = substring(a, name, length(name) - 1) }
+    if dir && equal(name, ".") { return name }
+    if has_prefix(name, "./") { name += 2 }
+    if !package_file(name) || path_root(name) != 0 { return null }
+    var depth = if dir { 1 } else { 0 }
+    var i = 0
+    while name[i] != 0 {
+        if name[i] == '/' { depth += 1 }
+        if (i == 0 || name[i - 1] == '/') && name[i] == '.' && name[i + 1] == '/' { return null }
+        i += 1
+    }
+    if depth > 36 { return null }
+    name
+}
+
+struct Member {
+    path: *u8, dir: bool, executable: bool
+    bytes: *u8, size: i64
+    next: *Member
+}
+
+fn release_tree(a: *Arena, archive: *Buffer) -> *Member {
+    if archive.len < 18 { return null }
+    // The single gzip member carries a little-endian size. It is only an
+    // allocation hint. The inflater checks capacity, CRC and exact size.
+    let n = little32(archive.data + archive.len - 4)
+    if n < 1536 || n > MAX_EXPANDED + 4194304 || n % 512 != 0 { return null }
+    let tar = alloc(a, n)
+    if compress.gzip(archive.data, archive.len, tar, n) != n { return null }
+    var head: *Member = null
+    var at = &head
+    var pos = 0
+    var count = 0
+    var total = 0
+    var root = false
+    while pos + 1024 <= n {
+        let h = tar + pos
+        if h[0] == 0 {
+            if !zeros(h, n - pos) { return null }
+            return head
+        }
+        count += 1
+        if count > 32768 || !equal_bytes(h + 257, "ustar\x00", 6) || !equal_bytes(h + 263, "00", 2) ||
+           !zeros(h + 157, 100) { return null }
+        var sum = 0
+        var i = 0
+        while i < 512 {
+            sum += if i >= 148 && i < 156 { 32 } else { h[i] as i64 }
+            i += 1
+        }
+        if sum != tar_number(h + 148, 8) { return null }
+        let dir = h[156] == '5'
+        if !dir && h[156] != '0' && h[156] != 0 { return null }
+        let mode = tar_number(h + 100, 8)
+        let size = tar_number(h + 124, 12)
+        if mode < 0 || mode > 0o777 || size < 0 || size > MAX_EXPANDED - total { return null }
+        if dir && (size != 0 || (mode & 0o700) != 0o700) { return null }
+        let path = tar_path(a, h, dir)
+        if path == null { return null }
+        pos += 512
+        if equal(path, ".") {
+            if root { return null }
+            root = true
+            continue
+        }
+        let padded = align_up(size, 512)
+        if padded > n - pos || !zeros(tar + pos + size, padded - size) { return null }
+        let item = alloc_one(Member, a)
+        item.path = path
+        item.dir = dir
+        item.executable = (mode & 0o100) != 0
+        item.bytes = tar + pos
+        item.size = size
+        *at = item
+        at = &item.next
+        pos += padded
+        total += size
+    }
+    null
+}
+
+fn extract_archive(a: *Arena, path: *u8, checksum: *u8, dest: *u8) {
+    let archive = files.read(a, path, MAX_DOWNLOAD)
+    var digest = zeroed([65]u8)
+    if archive == null || !sha256.hex(&digest, archive.data, archive.len) ||
+       !equal_bytes(&digest[0], checksum, 64) { fail("release checksum mismatch") }
+    var item = release_tree(a, archive)
+    if item == null { fail("invalid release archive") }
+    if os_mkdir(dest) != 0 { fail("cannot stage release") }
+    // Create exclusively inside a fresh directory. Duplicate names, case
+    // collisions, missing parents and file/directory conflicts fail closed.
+    while item != null {
+        let output = file_at(a, dest, item.path)
+        if item.dir {
+            if os_mkdir(output) != 0 { fail("invalid release archive directory") }
+        } else {
+            let fd = if item.executable { os_create(output) } else { os_create_private(output) }
+            if fd < 0 { fail("invalid release archive file") }
+            let ok = write_all(fd, item.bytes, item.size)
+            if os_close(fd) != 0 || !ok { fail("cannot extract release") }
+        }
+        item = item.next
+    }
+}

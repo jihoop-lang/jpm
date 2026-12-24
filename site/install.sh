@@ -14,7 +14,7 @@ main() {
     case "$(uname -s)-$(uname -m)" in
         Linux-x86_64) arch=x86_64; digest=@X86_64@ ;;
         Linux-aarch64|Linux-arm64) arch=aarch64; digest=@AARCH64@ ;;
-        *) die 'Supported hosts are Linux x86-64 and AArch64.' ;;
+        *) die 'This installer supports Linux x86-64 and ARM64. For macOS and Windows, see https://github.com/jihoop-lang/jpm#install-on-macos-and-windows' ;;
     esac
     version=@VERSION@
     case "$version" in @*) die 'Use install.sh from the built site.' ;; esac

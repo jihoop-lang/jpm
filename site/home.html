@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>jpm · Jihoop Project Package Manager</title>
-<meta name="description" content="Install Jihoop tools on Linux, explore the package registry and manage project dependencies with jpm.">
+<meta name="description" content="Install Jihoop tools on Linux, macOS and Windows, explore the package registry and manage project dependencies with jpm.">
 <link rel="icon" href="assets/rabbit.svg">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -24,17 +24,21 @@
 <main>
 <section class="hero wrap">
 <div class="intro">
-<div class="eyebrow">jpm <span>v@VERSION@</span> · Linux x86-64 / ARM64</div>
+<div class="eyebrow">jpm <span>v@VERSION@</span> · Linux · macOS · Windows</div>
 <h1><span data-ko="Jihoop 도구를">Jihoop tools,</span><br><em data-ko="한곳에서.">one command.</em></h1>
-<p data-ko="jpm으로 Linux에 Jihoop 프로그램을 설치하고 프로젝트의 의존성을 관리하세요.">Install Jihoop programs on Linux and manage your project dependencies with jpm.</p>
+<p data-ko="jpm으로 Jihoop 프로그램을 설치하고 프로젝트 의존성을 관리하세요. 아래 명령은 Linux x86-64와 ARM64용입니다.">Install Jihoop programs and manage project dependencies with jpm. Use this command on Linux x86-64 or ARM64.</p>
 <button class="copy primary"><code>curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
-<div class="links"><a href="@BASE@install.sh" data-ko="설치 스크립트 보기">Read install.sh</a><a href="@BASE@downloads/SHA256SUMS" data-ko="체크섬">Checksums</a><a href="#start" data-ko="다음 단계 ↓">Next steps ↓</a></div>
+<div id="downloads">
+<a href="@BASE@downloads/jpm-v@VERSION@-aarch64-macos.tar.gz" download>macOS ARM64 <span aria-hidden="true">↓</span></a>
+<a href="@BASE@downloads/jpm-v@VERSION@-x86_64-windows.tar.gz" download>Windows x64 <span aria-hidden="true">↓</span></a>
+</div>
+<div class="links"><a href="@BASE@install.sh" data-ko="설치 스크립트 보기">Read install.sh</a><a href="@BASE@downloads/SHA256SUMS" data-ko="체크섬">Checksums</a><a id="desktop" href="https://github.com/jihoop-lang/jpm#install-on-macos-and-windows" data-ko="압축 파일 설치 안내 ↗">Archive setup ↗</a><a href="#start" data-ko="다음 단계 ↓">Next steps ↓</a></div>
 </div>
 <img class="art" src="assets/parcel.svg" alt="" width="500" height="452">
 </section>
 <section id="start"><div class="wrap split">
-<div><h2 data-ko="첫 패키지 설치하기">Install your first package</h2>
-<p data-ko="설치 스크립트는 SHA-256을 확인하고 jpm을 ~/.local/bin에 연결합니다. 소스 빌드에 쓸 jbuild와 Jihoop 컴파일러도 포함합니다. Git을 준비한 다음 jsh를 설치해 보세요.">The installer checks SHA-256 and links jpm in ~/.local/bin. It includes private copies of jbuild and Jihoop for source builds. With Git installed, try the jsh shell.</p>
+<div><h2 data-ko="Linux에서 첫 패키지 설치하기">Install your first package on Linux</h2>
+<p data-ko="Linux 설치 스크립트는 SHA-256을 확인하고 jpm을 ~/.local/bin에 연결합니다. 소스 빌드에 쓸 jbuild와 Jihoop 컴파일러도 포함합니다. Git을 준비한 다음 jsh를 설치해 보세요.">The Linux installer checks SHA-256 and links jpm in ~/.local/bin. It includes private copies of jbuild and Jihoop for source builds. With Git installed, try the jsh shell.</p>
 <a href="https://jihoop-lang.github.io/jsh/" data-ko="jsh 살펴보기 ↗">Explore jsh ↗</a></div>
 <button class="copy block"><code>export PATH="$HOME/.local/bin:$PATH"
 jpm install jsh
@@ -43,8 +47,8 @@ jsh</code><svg aria-hidden="true"><use href="#copy"/></svg></button>
 <section id="packages" class="wrap">
 <div class="row"><h2 data-ko="패키지 목록">Package registry</h2>
 <input hidden type="search" placeholder="Search packages" aria-label="Search packages"></div>
-<p data-ko="jpm은 커밋과 CPU가 일치하는 GitHub 릴리스를 받습니다. 해당 빌드가 없으면 jbuild로 소스에서 빌드합니다. 한 가지 방식만 쓰려면 설치 명령에 --binary 또는 --source를 붙이세요.">jpm looks for a GitHub release matching the commit and CPU. If there is no matching build, jbuild compiles from source. Add --binary or --source to choose one method.</p>
-<p data-ko="명령을 눌러 복사하세요. Script 도구는 먼저 jpm install jihoop-script를 실행하세요. jterm과 gui는 Wayland와 Vulkan을 사용합니다.">Click a command to copy it. Install jihoop-script first for Script tools. jterm and gui use Wayland and Vulkan.</p>
+<p data-ko="jpm은 커밋, 운영체제와 CPU가 일치하는 GitHub 릴리스를 받습니다. 해당 빌드가 없으면 jbuild로 소스에서 빌드합니다. 한 가지 방식만 쓰려면 설치 명령에 --binary 또는 --source를 붙이세요.">jpm looks for a GitHub release matching the commit, OS and CPU. If there is no matching build, jbuild compiles from source. Add --binary or --source to choose one method.</p>
+<p data-ko="명령을 눌러 복사하세요. Script 도구와 Jem 확장 기능을 사용하려면 먼저 jpm install jihoop-script를 실행하세요. jsh는 Linux와 macOS에서 실행됩니다. Jem, jterm과 gui는 Linux에서 Wayland와 Vulkan을 사용합니다.">Click a command to copy it. Install jihoop-script first for Script tools and Jem extensions. jsh runs on Linux and macOS. Jem, jterm and gui use Wayland and Vulkan on Linux.</p>
 <ul>
 @PACKAGES@
 </ul>

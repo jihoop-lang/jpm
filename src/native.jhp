@@ -1,0 +1,23 @@
+import "@jihoop/lib/libjihoop/numbers.jhp" {
+    LINUX_NR_EXECVE, LINUX_NR_RENAMEAT2, LINUX_NR_SYMLINKAT,
+    LINUX_O_DIRECTORY, LINUX_O_NOFOLLOW
+}
+
+include "native.unix.jhp"
+
+fn store_descriptor(m: *Manager) -> i64 {
+    os_open_flags(m.home, LINUX_O_DIRECTORY | LINUX_O_NOFOLLOW | 0x80000, 0)
+}
+
+fn symlink(src: *u8, dst: *u8) -> bool {
+    syscall(LINUX_NR_SYMLINKAT, src, -100, dst) == 0
+}
+
+fn swap_installation(stage: *u8, dir: *u8) -> bool {
+    syscall(LINUX_NR_RENAMEAT2, -100, stage, -100, dir, 2) == 0 // RENAME_EXCHANGE
+}
+
+fn execute(m: *Manager, program: *u8, args: **u8) {
+    syscall(LINUX_NR_EXECVE, program, args, m.env)
+    fail(join(m.mem, "cannot run ", args[0]))
+}

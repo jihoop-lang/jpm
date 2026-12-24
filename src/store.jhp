@@ -1,16 +1,17 @@
 // Only the selected program and its receipt are exchanged during an update.
 // Never follow a link where a directory or a generated file is expected.
-import libjihoop.numbers {
-    LINUX_NR_OPENAT, LINUX_NR_UNLINKAT, LINUX_NR_EXECVE, LINUX_NR_RENAMEAT2,
-    LINUX_O_DIRECTORY, LINUX_O_NOFOLLOW
-}
-
 fn mkdirs(a: *Arena, path: *u8) {
     let kind = file_kind(a, path)
     if kind == DIRECTORY { return }
     if kind != 0 { fail(join(a, "expected a directory at ", path)) }
-    mkdirs(a, dir_name(a, path))
+    let parent = dir_name(a, path)
+    if equal(path, parent) { fail(join(a, "cannot access root ", path)) }
+    mkdirs(a, parent)
     make_dir(a, path)
+}
+
+fn command_path(a: *Arena, m: *Manager, name: *u8) -> *u8 {
+    executable_path(a, file_at(a, m.bin, name), HOST_TARGET)
 }
 
 fn app_dir(m: *Manager, name: *u8) -> *u8 {
@@ -25,9 +26,13 @@ fn installed(m: *Manager, name: *u8) -> *App {
     if kind == 0 { return null }
     let file = file_at(a, dir, "receipt")
     if kind != DIRECTORY || !regular_file(a, file) { fail(join(a, "invalid installation of ", name)) }
+    return read_receipt(a, file, name)
+}
+
+fn read_receipt(a: *Arena, file: *u8, name: *u8) -> *App {
     let r = reader(a, read_source(a, file))
     let p = read_app(r, "/")
-    if !equal(p.name, name) { error(r.tok, "receipt name mismatch") }
+    if name != null && !equal(p.name, name) { error(r.tok, "receipt name mismatch") }
     require_word(r, "built")
     p.built = read_string(r)
     if token_spelling(r.tok, "version") { read_next(r); p.version = read_string(r) }
@@ -75,15 +80,9 @@ fn lock_store(m: *Manager) -> i64 {
     mkdirs(m.mem, m.home)
     make_dir(m.mem, m.apps)
     mkdirs(m.mem, m.bin)
-    let flags = LINUX_O_DIRECTORY | LINUX_O_NOFOLLOW | 0x80000
-    let fd = syscall(LINUX_NR_OPENAT, -100, m.home, flags, 0)
+    let fd = store_descriptor(m)
     if fd < 0 || os_lock_exclusive(fd) != 0 { fail("cannot lock installation directory") }
     return fd
-}
-
-fn owned(m: *Manager, name: *u8) -> bool {
-    let dst = linux_link(m.mem, file_at(m.mem, m.bin, name))
-    return dst != null && equal(dst, file_at(m.mem, app_dir(m, name), "program"))
 }
 
 fn clear_stage(a: *Arena, stage: *u8) -> bool {
@@ -91,11 +90,15 @@ fn clear_stage(a: *Arena, stage: *u8) -> bool {
     if file_kind(a, payload) == DIRECTORY && (program_target(a, stage) != null || !regular_file(a, file_at(a, stage, "receipt"))) {
         if !remove_payload(a, payload, 0) { return false }
     }
-    os_unlink(file_at(a, stage, "source"))
+    if HOST_TARGET == WINDOWS {
+        os_unlink(file_at(a, stage, "source.path"))
+        os_unlink(file_at(a, stage, "launcher.exe"))
+        os_unlink(file_at(a, stage, "launcher.sha256"))
+    } else { os_unlink(file_at(a, stage, "source")) }
     os_unlink(file_at(a, stage, "registry.jpm"))
     os_unlink(file_at(a, stage, "program"))
     os_unlink(file_at(a, stage, "receipt"))
-    if syscall(LINUX_NR_UNLINKAT, -100, stage, 0x200) != 0 {
+    if os_rmdir(stage) != 0 {
         put(2, join(a, "jpm: unable to clear ", join(a, stage, "\n")))
         return false
     }
@@ -105,17 +108,14 @@ fn clear_stage(a: *Arena, stage: *u8) -> bool {
 fn publish(m: *Manager, p: *App, stage: *u8, updating: bool) -> bool {
     let a = m.mem
     let dir = app_dir(m, p.name)
-    let link = file_at(a, m.bin, p.name)
-    let target = file_at(a, dir, "program")
+    let link = command_path(a, m, p.name)
     if updating {
-        // RENAME_EXCHANGE leaves the previous installation in stage.
         if !p.library && (!owned(m, p.name) || !valid_program(a, dir)) { return false }
-        if syscall(LINUX_NR_RENAMEAT2, -100, stage, -100, dir, 2) != 0 { return false }
-        clear_stage(a, stage);
+        return replace_installation(a, stage, dir)
     } else {
-        // RENAME_NOREPLACE and symlinkat both fail if a destination exists.
-        if syscall(LINUX_NR_RENAMEAT2, -100, stage, -100, dir, 1) != 0 { return false }
-        if !p.library && !symlink(target, link) {
+        // Publication must fail if an unrelated destination appears.
+        if os_rename_new(stage, dir) != 0 { return false }
+        if !p.library && !install_command(a, dir, link) {
             clear_stage(a, dir)
             return false
         }
@@ -128,11 +128,11 @@ fn remove_app(m: *Manager, name: *u8) {
     let a = m.mem
     let p = installed(m, name)
     if p == null { fail(join(a, "not installed: ", name)) }
-    let link = file_at(a, m.bin, name)
+    let link = command_path(a, m, name)
     let dir = app_dir(m, name)
     if !p.library && file_kind(a, link) != 0 {
         if !owned(m, name) { fail(join(a, "refusing to remove an unrelated command: ", link)) }
-        if syscall(LINUX_NR_UNLINKAT, -100, link, 0) != 0 { fail("cannot unlink command") }
+        if os_remove(link) != 0 { fail("cannot unlink command") }
     }
     if !clear_stage(a, dir) { fail("incomplete removal") }
     os_close(lock)
@@ -143,12 +143,12 @@ fn run_app(m: *Manager, name: *u8, n: i64, rest: **u8) {
     let p = installed(m, name)
     if p != null && p.library { fail(join(a, "this is a library, use jpm path ", name)) }
     if p == null || !owned(m, name) { fail(join(a, "not installed: ", name)) }
-    let program = file_at(a, app_dir(m, name), "program")
-    if !valid_program(a, app_dir(m, name)) { fail("installed executable is missing") }
+    let dir = app_dir(m, name)
+    let program = program_path(a, dir)
+    if program == null { fail("installed executable is missing") }
     let args = alloc_array(*u8, a, n + 2)
-    args[0] = file_at(a, m.bin, name)
+    args[0] = command_path(a, m, name)
     var i = 0
     while i < n { args[i + 1] = rest[i]; i += 1 }
-    syscall(LINUX_NR_EXECVE, program, args, m.env)
-    fail(join(a, "cannot run ", name))
+    execute(m, program, args)
 }

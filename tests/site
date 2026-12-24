@@ -1,12 +1,39 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+version=$(out/jpm --version | cut -d' ' -f2)
+page=out/site/preview/index.html
+base=https://jihoop-lang.github.io/jpm/
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    page=out/site/dist/index.html
+    base=
+fi
+grep -qF 'jpm install jem' "$page"
+for target in aarch64-macos x86_64-windows; do
+    name=jpm-v$version-$target
+    grep -qF "href=\"${base}downloads/$name.tar.gz\"" "$page"
+    for guide in README.md README.ko.md; do grep -qF "$name" "$guide"; done
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+        case "$target" in
+            *-windows) ext=.exe ;;
+            *) ext= ;;
+        esac
+        tar -tzf "out/site/dist/downloads/$name.tar.gz" > "$JBUILD_TMP/$target.list"
+        tar -xOzf "out/site/dist/downloads/$name.tar.gz" "$name/package.jbuild" > "$JBUILD_TMP/$target.package"
+        grep -qxF "arch \"$target\"" "$JBUILD_TMP/$target.package"
+        grep -qF "version \"$version\"" "$JBUILD_TMP/$target.package"
+        for item in "bin/jpm$ext" "bin/jbuild$ext" "bin/jihoop$ext" bin/registry.jpm lib/std/io.jhp docs/ LICENSE LICENSE-jihoop LICENSE-jbuild NOTICE; do
+            grep -qxF "$name/$item" "$JBUILD_TMP/$target.list"
+        done
+    fi
+done
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
-    page=out/site/preview/index.html
     test ! -e out/site/preview/install.sh
     grep -qF 'href="https://jihoop-lang.github.io/jpm/install.sh"' "$page"
     grep -qF 'jpm install jterm' "$page"
     grep -qF 'jpm install jbuild' "$page"
+    grep -qF 'jpm#install-on-macos-and-windows' "$page"
+    grep -qF '#macos와-windows에-설치하기' out/site/preview/home.js
     grep -qF 'jbuild로 소스에서 빌드' "$page"
     grep -qF 'jbuild compiles from source' "$page"
     sh -n site/install.sh

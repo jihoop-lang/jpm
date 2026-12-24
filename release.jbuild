@@ -1,3 +1,5 @@
+target "aarch64-macos"
+target "x86_64-windows"
 copy "registry.jpm" "bin/registry.jpm"
 copy "LICENSE" "LICENSE"
 copy "NOTICE" "NOTICE"

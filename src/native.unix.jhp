@@ -1,0 +1,49 @@
+fn owned(m: *Manager, name: *u8) -> bool {
+    let dst = host_path.read_link(m.mem, command_path(m.mem, m, name))
+    dst != null && equal(dst, file_at(m.mem, app_dir(m, name), "program"))
+}
+
+fn stage_program(a: *Arena, stage: *u8, path: *u8) -> bool {
+    symlink(path, file_at(a, stage, "program"))
+}
+
+fn read_program(a: *Arena, path: *u8) -> *u8 { host_path.read_link(a, path) }
+
+fn library_link(a: *Arena, src: *u8, dst: *u8) -> bool { symlink(src, dst) }
+
+fn library_ok(a: *Arena, link: *u8, source: *u8) -> bool {
+    let target = host_path.read_link(a, link)
+    target != null && equal(target, source)
+}
+
+fn unlink_entry(path: *u8) -> bool { os_remove(path) == 0 }
+
+fn install_command(a: *Arena, dir: *u8, link: *u8) -> bool {
+    symlink(file_at(a, dir, "program"), link)
+}
+
+fn replace_installation(a: *Arena, stage: *u8, dir: *u8) -> bool {
+    if !swap_installation(stage, dir) { return false }
+    // Successful exchange leaves the old installation in stage.
+    clear_stage(a, stage)
+    true
+}
+
+fn launch_if_managed(argc: i64, argv: **u8) {}
+
+fn link_tools(a: *Arena, jbuild: *u8) -> i64 {
+    var names = ["jbuild", "jihoop", "jihoop-script"]
+    var i = 0
+    while i < 3 {
+        let tool = names[i]
+        let target = file_at(a, "out", tool)
+        let sibling = file_at(a, file_at(a, "..", tool), target)
+        let source = if i == 0 { jbuild } else { sibling }
+        if file_kind(a, target) == 0 && os_executable_file(source) {
+            let relative = if i == 0 { jbuild } else { file_at(a, "..", source) }
+            if !symlink(relative, target) { fail(join(a, "cannot link ", tool)) }
+        }
+        i += 1
+    }
+    0
+}

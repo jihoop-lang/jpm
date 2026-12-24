@@ -4,18 +4,10 @@ toolchain "."
 build {
     exec "${jihoop}" "build" "-O0"
     // Let a checkout install apps without changing PATH or replacing user links.
-    exec "sh" "-eu" "-c" `
-        if [ ! -e "out/jbuild" ] && [ ! -L "out/jbuild" ]; then
-            ln -s "$JBUILD" "out/jbuild"
-        fi
-        for tool in jihoop jihoop-script; do
-            if [ -x "../$tool/out/$tool" ] && [ ! -e "out/$tool" ] && [ ! -L "out/$tool" ]; then
-                ln -s "../../$tool/out/$tool" "out/$tool"
-            fi
-        done`
+    exec "${bin}" "--link-tools" "${self}"
 }
 
-target site "Preview the registry website and build both Linux installers on GitHub Actions" {
+target site "Preview the registry website and build all native archives on GitHub Actions" {
     needs build
     env "JIHOOP" "${jihoop}"
     exec "./site/build"
@@ -28,22 +20,24 @@ fixture tools {
 }
 
 include "tests/packages.jtest"
+include "tests/portable.jtest"
 include "tests/release.jtest"
 include "tests/catalog.jtest"
 
 group site "Registry preview and CI installers" optional {
     before { needs site }
-    test checksums "Link to published checksums locally and verify both archives in CI" {
+    test checksums "Link to published checksums locally and verify all four archives in CI" {
         exec "sh" "-eu" "-c" `
             if [ "$${GITHUB_ACTIONS:-}" = true ]; then
                 cd out/site/dist/downloads
+                test "$(wc -l < SHA256SUMS)" -eq 4
                 sha256sum -c SHA256SUMS
             else
                 test ! -e out/site/preview/downloads
                 grep -F 'href="https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS"' out/site/preview/index.html
             fi`
     }
-    test installer "Check preview links locally and exercise installer upgrades and offline builds in CI" {
+    test installer "Check platform download links locally and packaged resources and installer upgrades in CI" {
         exec "./tests/site"
     }
 }

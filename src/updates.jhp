@@ -11,26 +11,6 @@ fn check_remote(m: *Manager, list: *App, item: *App) -> *u8 {
     return remote_id(a, env, m.home, item.dep.location, requested_ref(a, &item.dep))
 }
 
-// Manifest diagnostics can exit the process. Isolate each transaction so
-// one failed build leaves the other updates and the old installation usable.
-fn update_one(m: *Manager, item: *App) -> bool {
-    let pid = os_fork()
-    if pid < 0 { return false }
-    if pid == 0 {
-        install_locked(m, item, true)
-        exit(0)
-    }
-    return worker_ok(pid)
-}
-
-fn worker_ok(pid: i64) -> bool {
-    if pid < 0 { return false }
-    var status = 0
-    var result = os_wait(pid, &status)
-    while result == -4 { result = os_wait(pid, &status) }
-    return result == pid && status == 0
-}
-
 // Refresh the tools before any package that may need them for a source build.
 fn tool_first(head: **App, name: *u8) {
     var at = head
@@ -60,7 +40,7 @@ fn updates(m: *Manager, apply: bool) -> i64 {
                 put(2, join(m.mem, "jpm: cannot check ", join(m.mem, p.name, "\n")))
                 status = 1
             } else if !equal(p.commit, p.latest) {
-                if apply && !update_one(m, p) {
+                if apply && install_locked(m, p, true) == null {
                     put(2, join(m.mem, "jpm: update failed for ", join(m.mem, p.name, "\n")))
                     status = 1
                 } else {

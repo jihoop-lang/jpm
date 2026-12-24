@@ -1,6 +1,8 @@
 struct Manager {
     mem: *Arena
     env: **u8
+    exe: *u8
+    ui_cookie: *u8
     bin: *u8
     home: *u8
     apps: *u8
@@ -39,20 +41,25 @@ fn manager(a: *Arena, env: **u8) -> *Manager {
     let m = alloc_one(Manager, a)
     m.mem = a
     m.env = env
-    var prefix = linux_env(env, "JPM_PREFIX=")
+    // Preserve the original path across an update of jpm itself.
+    m.exe = host_path.executable(a)
+    var prefix = environment.nonempty(env, "JPM_PREFIX")
     if prefix == null {
-        let home = linux_env(env, "HOME=")
+        var home = environment.nonempty(env, "HOME")
+        if HOST_TARGET == WINDOWS && (home == null || path_root(home) < 3) {
+            home = environment.nonempty(env, "USERPROFILE")
+        }
         if home == null { fail("set HOME or JPM_PREFIX") }
         prefix = file_at(a, home, ".local")
     }
-    if prefix[0] != '/' || !plain_text(prefix) { fail("expected an absolute installation prefix") }
+    if path_root(prefix) < (if HOST_TARGET == WINDOWS { 3 } else { 1 }) || !plain_text(prefix) { fail("expected an absolute installation prefix") }
     m.bin = file_at(a, prefix, "bin")
     m.home = file_at(a, prefix, "share/jpm")
     m.apps = file_at(a, m.home, "apps")
-    var lang = linux_env(env, "JPM_LANG=")
-    if lang == null { lang = linux_env(env, "LC_ALL=") }
-    if lang == null { lang = linux_env(env, "LC_MESSAGES=") }
-    if lang == null { lang = linux_env(env, "LANG=") }
+    var lang = environment.nonempty(env, "JPM_LANG")
+    if lang == null { lang = environment.nonempty(env, "LC_ALL") }
+    if lang == null { lang = environment.nonempty(env, "LC_MESSAGES") }
+    if lang == null { lang = environment.nonempty(env, "LANG") }
     m.ko = lang != null && has_prefix(lang, "ko")
     return m
 }

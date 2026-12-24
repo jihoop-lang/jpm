@@ -49,7 +49,7 @@ fn source_app(m: *Manager, value: *u8) -> *App {
             let item = registry_item(m, value)
             if item != null { return item }
             if file_kind(a, value) == 0 {
-                if linux_env(m.env, "JPM_CATALOG") == null { return org_app(a, value) }
+                if environment.nonempty(m.env, "JPM_CATALOG") == null { return org_app(a, value) }
                 fail(join(a, "unknown package: ", value))
             }
         }
@@ -60,16 +60,15 @@ fn source_app(m: *Manager, value: *u8) -> *App {
     return p
 }
 
-fn package_source(m: *Manager, p: *App) -> *u8 {
-    let a = m.mem
+fn package_source(a: *Arena, m: *Manager, p: *App) -> *u8 {
     if p.dep.git { return file_at(a, file_at(a, m.home, "sources"), p.commit) }
-    if file_kind(a, p.dep.location) == DIRECTORY { return p.dep.location }
+    if p.library || file_kind(a, p.dep.location) == DIRECTORY { return p.dep.location }
     return dir_name(a, p.dep.location)
 }
 
-fn app_source_path(m: *Manager, p: *App) -> *u8 {
-    if p.library { return file_at(m.mem, app_dir(m, p.name), "source") }
-    return package_source(m, p)
+fn app_source_path(a: *Arena, m: *Manager, p: *App) -> *u8 {
+    if p.library && HOST_TARGET != WINDOWS { return file_at(a, m.apps, join(a, p.name, "/source")) }
+    package_source(a, m, p)
 }
 
 fn resolve_app(m: *Manager, p: *App) {
@@ -114,16 +113,23 @@ fn resolve_app(m: *Manager, p: *App) {
 // PATH. An unrelated command installed by the user must not shadow Git.
 fn adjacent_tool(m: *Manager, name: *u8) -> *u8 {
     let a = m.mem
-    let exe = linux_link(a, "/proc/self/exe")
+    let exe = m.exe
     if exe != null {
-        let file = file_at(a, dir_name(a, exe), name)
+        let file = executable_path(a, file_at(a, dir_name(a, exe), name), HOST_TARGET)
         if stat_kind(a, file, true) == REGULAR_FILE { return file }
+        let out = dir_name(a, exe)
+        if HOST_TARGET == WINDOWS && equal(final_component(out), "out") &&
+           file_kind(a, file_at(a, dir_name(a, out), "jihoop.jihoop")) == REGULAR_FILE {
+            let repo = file_at(a, dir_name(a, dir_name(a, out)), name)
+            let sibling = executable_path(a, file_at(a, file_at(a, repo, "out"), name), HOST_TARGET)
+            if stat_kind(a, sibling, true) == REGULAR_FILE { return sibling }
+        }
     }
     return null
 }
 
 fn managed_tool(m: *Manager, name: *u8) -> *u8 {
-    if owned(m, name) && installed(m, name) != null { return file_at(m.mem, m.bin, name) }
+    if owned(m, name) && installed(m, name) != null { return command_path(m.mem, m, name) }
     return null
 }
 
@@ -132,30 +138,33 @@ fn compiler_tool(m: *Manager, name: *u8) -> *u8 {
     return if tool != null { tool } else { adjacent_tool(m, name) }
 }
 
+fn run_tool(a: *Arena, env: **u8, args: **u8, stdout: i64, missing: *u8) -> bool {
+    var cmd = host_process.command(args, env)
+    cmd.stdout = stdout
+    let status = host_process.run(a, &cmd)
+    if !status.started { fail(missing) }
+    status.error == 0 && status.code == 0
+}
+
 fn stage_source(m: *Manager, p: *App, dest: *u8) -> bool {
     let a = m.mem
     // The bundled builder can upgrade a managed jbuild that predates stage.
-    var exe = linux_env(m.env, "JBUILD")
+    var exe = environment.nonempty(m.env, "JBUILD")
     if exe == null { exe = adjacent_tool(m, "jbuild") }
     if exe == null { exe = managed_tool(m, "jbuild") }
     if exe == null { exe = "jbuild" }
-    let search = if final_component(exe) == exe { linux_env(m.env, "PATH") } else { dir_name(a, exe) }
-    var n = 0
-    while m.env[n] != null { n += 1 }
-    let env = alloc_array(*u8, a, n + 3)
-    var i = 0
-    if linux_env(m.env, "JIHOOP") == null {
+    var env = m.env
+    if environment.nonempty(env, "JIHOOP") == null {
         let tool = compiler_tool(m, "jihoop")
-        if tool != null { env[i] = join(a, "JIHOOP=", tool); i += 1 }
+        if tool != null { env = environment.with_value(a, env, "JIHOOP", tool) }
     }
-    if linux_env(m.env, "JIHOOP_SCRIPT") == null {
+    if environment.nonempty(env, "JIHOOP_SCRIPT") == null {
         let tool = compiler_tool(m, "jihoop-script")
-        if tool != null { env[i] = join(a, "JIHOOP_SCRIPT=", tool); i += 1 }
+        if tool != null { env = environment.with_value(a, env, "JIHOOP_SCRIPT", tool) }
     }
-    copy_array(*u8, env + i, m.env, n)
-    var args = [final_component(exe), "-C", package_source(m, p), "stage", "--dest", dest,
+    var args = [exe, "-C", package_source(a, m, p), "stage", "--dest", dest,
                 "--entry", p.built, "--name", p.name, if m.offline { "--offline" } else { null }, null]
-    return linux_run(a, search, env, &args[0], 1, "source installation needs jbuild on PATH or JBUILD")
+    return run_tool(a, env, &args[0], 1, "source installation needs jbuild on PATH or JBUILD")
 }
 
 fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
@@ -167,57 +176,136 @@ fn install_app(m: *Manager, p: *App, update: *u8) -> *u8 {
         item = installed(m, update)
         if item == null { fail(join(a, "not installed: ", update)) }
     }
-    install_locked(m, item, updating)
+    let name = install_locked(m, item, updating)
     os_close(lock)
-    return item.name
+    if name == null { exit(1) }
+    return name
 }
 
-// Parsing a damaged package can exit. The parent owns the lock and
-// the staging directory, and only publishes after the worker succeeds.
-fn prepare_install(m: *Manager, p: *App, stage: *u8, asset: *Artifact) -> bool {
+// A malformed manifest or descriptor may abort parsing. Only the parent
+// owns the lock and publishes a completed installation. A fresh process
+// builds the selected package in a private directory on every host.
+fn build_request(m: *Manager, item: *App, updating: bool) -> *Buffer {
+    let b = buffer(m.mem)
+    var p = *item
+    if p.name == null { p.name = "anonymous" }
+    write_app(b, &p)
+    if item.name == null { append_string(b, " anonymous") }
+    if item.primary { append_string(b, " primary") }
+    if item.infer_kind { append_string(b, " infer") }
+    if updating { append_string(b, " updating") }
+    if m.offline { append_string(b, " offline") }
+    field(b, " job ", m.ui_cookie)
+    field(b, " commit ", p.commit)
+    field(b, " latest ", p.latest)
+    field(b, " mode ", if m.mode == null { p.mode } else { m.mode })
+    push(b, 10)
+    b
+}
+
+fn request_flag(r: *Reader, flag: *u8) -> bool {
+    if !token_spelling(r.tok, flag) { return false }
+    read_next(r)
+    true
+}
+
+fn install_stage(m: *Manager, id: *u8) -> *u8 {
+    file_at(m.mem, m.home, join(m.mem, "install.tmp.", id))
+}
+
+fn prepare_install(m: *Manager, id: *u8) -> i64 {
     let a = m.mem
-    let pid = os_fork()
-    if pid == 0 {
-        if p.library {
-            if !symlink(package_source(m, p), file_at(a, stage, "source")) { fail("cannot stage library") }
-        } else {
-            let dest = file_at(a, stage, "payload")
-            if asset != null { unpack_release(m, asset, stage, dest) }
-            else if !stage_source(m, p, dest) { exit(1) }
-            link_payload(m, p, stage, if asset == null { p.name } else { asset.repo })
-            if asset != null { cache_release(m, asset, stage) }
-        }
-        let saved = receipt(a, p)
-        if !new_file(file_at(a, stage, "receipt"), saved.data, saved.len) { fail("cannot stage receipt") }
-        exit(0)
+    if id[0] == 0 || length(id) > 20 { return usage(2) }
+    var i = 0
+    while id[i] != 0 { if !ascii_digit(id[i]) { return usage(2) }; i += 1 }
+    let stage = install_stage(m, id)
+    let file = file_at(a, stage, "request")
+    let entries = directory_names(a, stage)
+    if entries == null || entries.next != null || !equal(entries.name, "request") || !regular_file(a, file) {
+        fail("invalid staging directory")
     }
-    return worker_ok(pid)
-}
-
-fn install_locked(m: *Manager, item: *App, updating: bool) {
-    let a = m.mem
-    if updating && !item.library && !owned(m, item.name) { fail("refusing to update a missing or unrelated command") }
-    if m.mode != null { item.mode = if equal(m.mode, "auto") { null } else { m.mode } }
-    let asset = find_release(m, item)
-    item.binary = asset != null
-    if asset == null { resolve_app(m, item) }
+    let r = reader(a, read_source(a, file))
+    let p = read_app(r, "/")
+    if request_flag(r, "anonymous") { p.name = null }
+    p.primary = request_flag(r, "primary")
+    p.infer_kind = request_flag(r, "infer")
+    let updating = request_flag(r, "updating")
+    m.offline = request_flag(r, "offline")
+    if request_flag(r, "job") { m.ui_cookie = read_string(r) }
+    if request_flag(r, "commit") { p.commit = read_string(r) }
+    if request_flag(r, "latest") { p.latest = read_string(r) }
+    if request_flag(r, "mode") {
+        p.mode = read_string(r)
+        if equal(p.mode, "auto") { p.mode = null }
+        else if !equal(p.mode, "binary") && !equal(p.mode, "source") { fail("invalid installation mode") }
+    }
+    if r.tok.kind != TK_EOF || (p.commit != null && !valid_commit(p.commit)) ||
+       (p.latest != null && !valid_commit(p.latest)) { fail("invalid build request") }
+    let owner = file_at(a, stage, "ui-job")
+    if m.ui_cookie != null { init_file(a, owner, m.ui_cookie) }
+    if os_remove(file) != 0 { fail("cannot start installation") }
+    let asset = find_release(m, p)
+    p.binary = asset != null
+    if asset == null { resolve_app(m, p) }
     else {
-        if item.name == null { item.name = asset.repo }
-        item.commit = item.latest
+        if p.name == null { p.name = asset.repo }
+        p.commit = p.latest
     }
-    let name = item.name
     if !updating {
-        if installed(m, name) != null { fail(join(a, "already installed, use jpm update ", name)) }
-        if !item.library && file_kind(a, file_at(a, m.bin, name)) != 0 { fail(join(a, "command already exists: ", name)) }
+        if installed(m, p.name) != null { fail(join(a, "already installed, use jpm update ", p.name)) }
+        if !p.library && file_kind(a, command_path(a, m, p.name)) != 0 {
+            fail(join(a, "command already exists: ", p.name))
+        }
     }
-    let stage = output_name(a, file_at(a, m.home, "install"))
+    if p.library {
+        if !library_link(a, package_source(a, m, p), file_at(a, stage, "source")) { fail("cannot stage library") }
+    } else {
+        let dest = file_at(a, stage, "payload")
+        if asset != null { unpack_release(m, asset, stage, dest) }
+        else if !stage_source(m, p, dest) { fail(join(a, "build failed for ", p.name)) }
+        link_payload(m, p, stage, if asset == null { p.name } else { asset.repo })
+        if asset != null { cache_release(m, asset, stage) }
+    }
+    if m.ui_cookie != null && os_remove(owner) != 0 { fail("cannot finish installation") }
+    let saved = receipt(a, p)
+    if !new_file(file_at(a, stage, "receipt"), saved.data, saved.len) { fail("cannot stage receipt") }
+    0
+}
+
+fn install_locked(m: *Manager, item: *App, updating: bool) -> *u8 {
+    let a = m.mem
+    let reason = unsupported_program(m, item)
+    if reason != null {
+        put(2, join(a, "jpm: ", join(a, reason, "\n")))
+        return null
+    }
+    if updating && !item.library && !owned(m, item.name) {
+        put(2, "jpm: refusing to update a missing or unrelated command\n")
+        return null
+    }
+    let exe = m.exe
+    if exe == null { fail("cannot locate jpm") }
+    let id = int_string(a, os_id())
+    let stage = install_stage(m, id)
     if os_mkdir(stage) != 0 { fail("cannot create build directory") }
-    if !prepare_install(m, item, stage, asset) {
+    let request = build_request(m, item, updating)
+    if !new_file(file_at(a, stage, "request"), request.data, request.len) {
         discard_stage(a, m.env, stage)
-        fail(join(a, if asset == null { "build failed for " } else { "binary installation failed for " }, name))
+        fail("cannot stage build request")
     }
-    if !publish(m, item, stage, updating) {
-        clear_stage(a, stage)
-        fail(join(a, "could not publish ", name))
+    var args = [exe, "--prepare", id, null]
+    var cmd = host_process.command(&args[0], m.env)
+    let status = host_process.run(a, &cmd)
+    if status.error != 0 || status.code != 0 {
+        if !status.started { put(2, "jpm: cannot start installation worker\n") }
+        discard_stage(a, m.env, stage)
+        return null
     }
+    let ready = read_receipt(a, file_at(a, stage, "receipt"), item.name)
+    if !publish(m, ready, stage, updating) {
+        if file_kind(a, stage) == DIRECTORY { clear_stage(a, stage) }
+        put(2, join(a, "jpm: could not publish ", join(a, ready.name, "\n")))
+        return null
+    }
+    ready.name
 }

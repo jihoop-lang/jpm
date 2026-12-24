@@ -4,16 +4,17 @@
 
 [English](README.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
 
-[jihoop-lang](https://github.com/jihoop-lang)의 프로그램을 리눅스 명령으로 설치합니다.
+Linux x86-64와 ARM64, macOS ARM64, Windows x64에서
+[jihoop-lang](https://github.com/jihoop-lang)의 프로그램을 명령으로 설치합니다.
 `jpm`을 실행하면 [tui](https://github.com/jihoop-lang/tui)로 만든
 프로그램 목록이 열립니다. 목록은 오프라인에서도 볼 수 있습니다.
 목록에 없는 프로젝트도 저장소 이름으로 설치할 수 있습니다. jpm은 GitHub
 릴리스 패키지를 받거나 [jbuild](https://github.com/jihoop-lang/jbuild)에
-소스 빌드를 요청합니다. 다운로드, 설치 기록과 명령 링크는 jpm이 관리합니다.
+소스 빌드를 요청합니다. 다운로드, 설치 기록과 명령은 jpm이 관리합니다.
 
 ## Linux에 설치하기
 
-[jpm 웹사이트](https://jihoop-lang.github.io/jpm/?lang=ko)에서 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인할 수 있습니다. Linux x86-64 또는 ARM64에서 Git, curl, GNU tar, gzip과 coreutils가 필요합니다. 바이너리 검증에는 GNU coreutils와 Ubuntu 26.04의 uutils가 제공하는 `sha256sum`을 모두 사용할 수 있습니다.
+[jpm 웹사이트](https://jihoop-lang.github.io/jpm/?lang=ko)에서 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인할 수 있습니다. Linux 설치 스크립트는 Git, curl, GNU tar, gzip과 coreutils를 사용합니다. 설치 스크립트의 바이너리 검증에는 GNU coreutils와 Ubuntu 26.04의 uutils가 제공하는 `sha256sum`을 모두 사용할 수 있습니다.
 
 ```sh
 curl -fsSL https://jihoop-lang.github.io/jpm/install.sh | sh
@@ -36,23 +37,112 @@ jpm install jterm
 jterm -e jsh
 ```
 
+## macOS와 Windows에 설치하기
+
+[macOS ARM64 또는 Windows x64 압축 파일](https://jihoop-lang.github.io/jpm/?lang=ko#downloads)과
+[SHA256SUMS](https://jihoop-lang.github.io/jpm/downloads/SHA256SUMS)를 같은 폴더에 받으세요.
+압축 파일에는 jpm, 레지스트리, jbuild, Jihoop 컴파일러와 라이브러리, 오프라인 설명서가
+포함됩니다. 압축을 푼 뒤에는 폴더 구조를 그대로 유지하세요. 아래 명령은 파일을 내려받은
+폴더에서 실행합니다.
+
+macOS에서는 터미널을 사용하세요.
+
+```sh
+bundle=jpm-v0.2.0-aarch64-macos
+awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS | shasum -a 256 -c - &&
+tar -xzf "$bundle.tar.gz" &&
+export PATH="$HOME/.local/bin:$PWD/$bundle/bin:$PATH" &&
+jpm doctor
+```
+
+Windows에서는 PowerShell을 사용하세요.
+
+```powershell
+$bundle = 'jpm-v0.2.0-x86_64-windows'
+$hash = (Get-FileHash "$bundle.tar.gz" -Algorithm SHA256).Hash
+if ("$hash  $bundle.tar.gz" -notin (Get-Content .\SHA256SUMS)) { throw 'Checksum mismatch' }
+tar.exe -xzf "$bundle.tar.gz"
+if ($LASTEXITCODE) { throw 'Extraction failed' }
+$env:Path = "$env:USERPROFILE\.local\bin;$PWD\$bundle\bin;$env:Path"
+jpm.exe doctor
+```
+
+이 명령으로 바꾼 PATH는 현재 터미널에서만 적용됩니다. jpm으로 설치한 명령을 먼저
+찾도록 사용자 패키지 경로를 앞에 두세요. 도구를 업데이트하려면 새 버전의 압축을
+다른 폴더에 풀고 PATH를 바꾸세요. 사용자 패키지는 `JPM_PREFIX`에 그대로 남습니다.
+온라인 설치에는 Git과 curl이 필요합니다. 레지스트리를 탐색하거나 로컬에서 네이티브
+프로그램을 빌드할 때는 인터넷 연결이 필요 없습니다.
+
+## macOS ARM64와 Windows x64에서 빌드하기
+
+jpm 저장소를 내려받고 Git, 현재 운영체제용 [Jihoop 컴파일러](https://github.com/jihoop-lang/jihoop)와
+[jbuild](https://github.com/jihoop-lang/jbuild)를 PATH에 추가하세요.
+목록을 탐색하려면 UTF-8 터미널이 필요하고 GitHub에서 파일을 받을 때는 curl을 사용합니다.
+설치할 프로그램도 현재 운영체제를 지원해야 합니다. 공식 jsh 셸은 Linux와 macOS에서,
+위의 Wayland 프로그램은 Linux에서 실행됩니다.
+
+macOS에서는 jpm 저장소 안에서 다음 명령을 실행하세요.
+
+```sh
+export JIHOOP="$(command -v jihoop)"
+export JBUILD="$(command -v jbuild)"
+jihoop fetch
+jbuild build
+out/jpm search folio
+out/jpm install . --source --offline
+export PATH="$HOME/.local/bin:$PATH"
+jpm doctor
+```
+
+Windows에서는 jpm 저장소 안에서 PowerShell을 사용하세요.
+
+```powershell
+$env:JIHOOP = (Get-Command jihoop.exe).Source
+$env:JBUILD = (Get-Command jbuild.exe).Source
+$env:JPM_PREFIX = "$env:USERPROFILE\.local"
+jihoop.exe fetch
+jbuild.exe build
+.\out\jpm.exe search folio
+.\out\jpm.exe install . --source --offline
+$env:Path = "$env:JPM_PREFIX\bin;$env:Path"
+jpm.exe doctor
+```
+
+두 예제 모두 로컬 저장소에서 jpm을 설치합니다. 업데이트할 때도 이 저장소가 필요합니다.
+`.jhps` 프로그램을 빌드하려면 Jihoop Script도 설치하세요. 빌드한 실행 파일을 다른 곳으로
+옮길 때는 오프라인 검색에 필요한 [registry.jpm](registry.jpm)을 실행 파일 옆에 두세요.
+
 ## 바이너리와 소스 선택하기
 
 `jihoop-lang` 프로그램을 설치하면 jpm은 요청한 Git 커밋을 확인하고 최신
-GitHub 릴리스에서 그 커밋과 CPU에 맞는 Linux 패키지를 찾습니다.
+GitHub 릴리스에서 그 커밋과 CPU, 운영체제에 맞는 패키지를 찾습니다.
 `--tag`를 지정하면 해당 태그의 릴리스를 확인합니다. SHA-256, 압축 파일 내용,
 패키지 이름과 커밋, 실행 파일의 아키텍처를 검증한 뒤 명령을 교체합니다.
 바이너리 설치에는 소스 체크아웃, jbuild와 컴파일러가 필요 없습니다.
 브랜치나 태그가 가리키는 커밋을 확인할 때는 Git을 사용합니다.
+
+릴리스 파일 이름은 `이름-커밋-대상.tar.gz`이며 같은 이름에 `.sha256`을 붙인
+검증 파일도 필요합니다. 대상은 `x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
+`x86_64-windows`입니다. jpm은 ELF, Mach-O, PE 헤더를 확인하고
+[compress](https://github.com/jihoop-lang/compress)로 gzip 압축을 풉니다.
+USTAR 안의 일반 파일과 디렉터리만 허용하며 압축 파일은 최대 64 MiB,
+풀린 파일의 합은 최대 256 MiB입니다. 패키지를 설치할 때 별도의 tar나
+체크섬 명령을 준비할 필요가 없습니다.
+
+네 대상의 [jpm 릴리스 패키지](https://github.com/jihoop-lang/jpm/releases)에는 명령과 레지스트리가 들어 있습니다.
+처음 설치할 때는 [웹사이트의 설치 파일](https://jihoop-lang.github.io/jpm/?lang=ko#downloads)을
+사용하세요. 소스에서 프로그램을 빌드할 때 쓰는 jbuild와 Jihoop도 포함됩니다.
+jpm 0.2.0을 소스에서 설치하려면 jbuild 0.2.0 이상을 사용하세요.
+이전 버전은 [release.jbuild](release.jbuild)에서 데스크톱용 `target` 선언을 읽을 수 없습니다.
 
 해당 빌드의 체크섬이 릴리스에 없으면 `jbuild stage`에 현재 컴퓨터용 설치
 파일을 만들도록 요청합니다. 다운로드나 검증에 실패하면 설치를 중단하고 기존
 명령을 유지합니다. 설치할 때나 패키지 하나를 업데이트할 때 방식을 선택할 수 있습니다.
 
 ```sh
-jpm install jterm --source
-jpm info jterm
-jpm update jterm --binary
+jpm install folio --source
+jpm info folio
+jpm update folio --binary
 ```
 
 `--binary`는 일치하는 릴리스가 있어야 합니다. `--source`는 릴리스를 조회하지
@@ -67,10 +157,10 @@ jbuild는 프로그램의 `jihoop.jihoop`, `jihoop.lock`과
 선택 사항인 `release.jbuild`를 사용하며 개발용 작업과 테스트 준비는 건너뜁니다.
 [설치 파일 작성법](https://github.com/jihoop-lang/jbuild/blob/main/README.ko.md#프로그램-설치와-릴리스)을 참고하세요.
 
-## 소스에서 빌드하기
+## Linux에서 소스 빌드하기
 
 procfs가 있는 x86-64 또는 AArch64 리눅스와 UTF-8 터미널, Git, curl을 준비합니다.
-jbuild는 [잠금 파일](jihoop.lock)에 기록된 컴파일러와 tui를 사용합니다.
+jbuild는 [잠금 파일](jihoop.lock)에 기록된 컴파일러, tui와 compress를 사용합니다.
 `JIHOOP`을 비워 두면 해당 컴파일러를 시드에서 빌드합니다. jpm으로 설치한
 컴파일러가 오래됐다면 jpm을 업데이트하거나 GUI 프로그램을 설치할 때
 `JIHOOP`으로 [최신 Jihoop 빌드](https://github.com/jihoop-lang/jihoop)를 지정하세요.
@@ -85,6 +175,8 @@ cd jpm
 jbuild build
 JPM_LANG=ko out/jpm
 ```
+
+## 목록 화면 단축키
 
 | 키 | 동작 |
 | --- | --- |
@@ -169,7 +261,8 @@ jpm remove folio
 | `jihoop`, `jihoop-script` | 컴파일러와 표준 라이브러리, 오프라인 설명서 |
 | `folio` | 기본 템플릿과 정적 파일을 포함한 사이트 생성기 |
 | `jbuild` | 빌드 도구와 테스트 목록 |
-| `jsh` | 파이프라인을 미리 볼 수 있는 [Jihoop 셸](https://github.com/jihoop-lang/jsh) |
+| `jem` | Linux Wayland 환경에서 터미널을 함께 쓰는 [Jem 편집기](https://github.com/jihoop-lang/jem). 확장 기능을 사용하려면 `jihoop-script`를 설치하세요. |
+| `jsh` | Linux와 macOS에서 파이프라인을 미리 볼 수 있는 [Jihoop 셸](https://github.com/jihoop-lang/jsh) |
 | `jterm` | Wayland용 터미널 에뮬레이터 |
 | `gui` | 한글 글꼴을 포함한 Vulkan 창과 그리기 예제 |
 | `jway` | 전용 헤드리스 Wayland 컴포지터 |
@@ -236,9 +329,15 @@ HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다
 ## 설정
 
 - `JPM_PREFIX`에 설치할 절대 경로를 지정합니다. 기본값은
-  `$HOME/.local`입니다. `bin/`에 만드는 링크는 `share/jpm/apps/이름/`의
-  실행 파일을 가리킵니다. 새 빌드가 성공하면 실행 파일과 설치 기록을
-  한 번에 교체합니다. 삭제해도 원본과 `share/jpm/sources/`의 Git 캐시는 남습니다.
+  `$HOME/.local`입니다. Windows에서 HOME이 드라이브나 공유 폴더로 시작하는
+  절대 경로가 아니면 `%USERPROFILE%\.local`을 사용합니다. `bin/`의 명령은
+  `share/jpm/apps/이름/` 안의 프로그램을 실행합니다. Linux와 macOS는 심볼릭 링크를
+  사용하고 설치 준비가 끝나면 디렉터리를 교체합니다. Windows에서는 `이름.exe`를
+  실행기로 두고 변경 전에 체크섬을 확인합니다. 새 디렉터리를 옮길 때까지 이전 설치는
+  백업으로 보관합니다. Windows에서 업데이트하거나 지울 때는 실행 중인 프로그램을
+  먼저 종료하세요. 라이브러리는 `.path` 파일로 연결하므로 개발자 모드를 켤 필요가
+  없습니다. `jpm path 이름`은 라이브러리 소스 경로를 출력합니다.
+  삭제해도 원본과 `share/jpm/sources/`의 Git 캐시는 남습니다.
   소스 라이브러리가 이 캐시를 사용하므로 내용을 그대로 유지하세요.
   오프라인 설치에 쓸 검증된 파일은 `share/jpm/binaries/`에 보관합니다.
 - `JBUILD`로 소스 설치에 쓸 빌드 도구를 지정합니다. 기본적으로 jpm 실행 파일 옆,
@@ -262,7 +361,13 @@ library "helpers" path "./helpers" entry "mod.jhp"
 `jbuild test --show install/rollback`로 준비 과정과 기대 결과를 읽은 뒤
 `jbuild test install/rollback`로 한 항목을, `jbuild test install`로 묶음을 실행하세요.
 
-Jihoop Script로 `jbuild test`를 실행하면 임시 설치 경로에서 명령줄과 로컬 Git,
+로컬에서 웹사이트를 미리 볼 때는 이미 배포된 파일로 연결합니다. Pages CI는 네 개의
+압축 파일을 만들고 내용을 확인합니다. macOS와 Windows에서는 `out/bundle`에
+압축을 풀고 `jbuild test bundle/tools`로 실제 도구를 실행합니다.
+
+지원하는 모든 운영체제에서 `jbuild test portable`로 설치, 인자 전달, 실패 복구,
+기존 명령 보호와 로컬 의존성을 확인합니다. 이 검사에는 셸이나 Jihoop Script가 필요 없습니다.
+Linux에서 Jihoop Script로 `jbuild test`를 실행하면 임시 설치 경로에서 명령줄과 로컬 Git,
 패키지 업데이트를 검사합니다. 터미널 테스트에는 tui의 [공용 PTY 도구](https://github.com/jihoop-lang/tui/tree/main/testing)를 사용합니다.
 
 `jbuild test release`는 로컬 Git 저장소와 모의 다운로드를 사용합니다.

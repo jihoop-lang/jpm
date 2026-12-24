@@ -3,7 +3,7 @@ fn add_package(m: *Manager, name: *u8) -> i64 {
     if !valid_alias(name) { fail("expected a dependency alias") }
     var p = registry_item(m, name)
     if p == null { p = installed(m, name) }
-    if p == null && linux_env(m.env, "JPM_CATALOG") == null { p = org_app(m.mem, name) }
+    if p == null && environment.nonempty(m.env, "JPM_CATALOG") == null { p = org_app(m.mem, name) }
     if p == null { fail("unknown dependency, specify path DIRECTORY or git URL") }
     let d = &p.dep
     if !d.git && file_kind(m.mem, d.location) != DIRECTORY {
@@ -44,8 +44,8 @@ fn doctor(m: *Manager) -> i64 {
         let dir = app_dir(m, p.name)
         var ok = false
         if p.library {
-            let target = linux_link(m.mem, app_source_path(m, p))
-            ok = target != null && equal(target, package_source(m, p)) &&
+            let target = package_source(m.mem, m, p)
+            ok = library_ok(m.mem, file_at(m.mem, dir, "source"), target) &&
                 regular_file(m.mem, file_at(m.mem, target, p.built))
         } else { ok = owned(m, p.name) && valid_program(m.mem, dir) }
         if !ok { status = 1 }

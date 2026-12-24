@@ -21,6 +21,16 @@ pub fn setup() {
 
 pub fn filename(id) { "demo-" + id + "-" + arch + "-linux.tar.gz" }
 
+pub fn archive(id, options = []) {
+    let name = filename(id)
+    let path = org + "/" + name
+    command(["tar", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0",
+             "--numeric-owner", "--mode=u=rwX,go=rX"] + options + ["-czf", path, "-C", tree, "."])
+    let hash = command(["sha256sum", path]).split_once(" ")[0]
+    write_text(path + ".sha256", hash + "  " + name + "\n")
+    path
+}
+
 pub fn package(id, text = "binary", version = "1", cpu = arch, revision = null, invalid = false) {
     let commit = if revision == null { id } else { revision }
     let info = 'package "demo" { entry "app.jhp" version "' + version + '" }\narch "' + cpu + '"\ncommit "' + commit + '"\n'
@@ -31,13 +41,7 @@ pub fn package(id, text = "binary", version = "1", cpu = arch, revision = null, 
     if invalid { write_text(tree + "/bin/demo", "not an ELF file") }
     write_text(tree + "/assets/message", text)
     command(["chmod", "700", tree + "/bin/demo"])
-    let name = filename(id)
-    let path = org + "/" + name
-    command(["tar", "--format=ustar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0",
-             "--numeric-owner", "--mode=u=rwX,go=rX", "-czf", path, "-C", tree, "."])
-    let hash = command(["sha256sum", path]).split_once(" ")[0]
-    write_text(path + ".sha256", hash + "  " + name + "\n")
-    path
+    archive(id)
 }
 
 pub fn no_tools() {

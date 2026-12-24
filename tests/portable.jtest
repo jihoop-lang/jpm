@@ -1,0 +1,107 @@
+// Exercise the same host commands on Linux, macOS and Windows without
+// a shell, a network connection or a preinstalled Jihoop Script compiler.
+group portable "Native package transactions on the current host" {
+    before {
+        needs build
+        unset "JPM_CATALOG"
+        env "JPM_PREFIX" "${tmp}/prefix 한글"
+        env "JIHOOP" "${jihoop}"
+        env "JBUILD" "${self}"
+    }
+    test package "Stage jpm with its registry and browse it offline from another directory" {
+        exec "${self}" "stage" "--offline" "--dest" "${tmp}/package"
+        cwd "${tmp}"
+        env "PATH" ""
+        exec "package/bin/jpm${exe}" "info" "jem" contains "https://github.com/jihoop-lang/jem.git"
+    }
+    test source "Run the installed command and preserve literal arguments, status and Unicode paths" {
+        write "${tmp}/앱 source.jhp" `
+            import std.io
+            fn main(argc: i64, argv: **u8) -> i64 {
+                var i = 1
+                while i < argc { io.println(argv[i]); i += 1 }
+                42
+            }
+        `
+        run "install" "${tmp}/앱 source.jhp" "--offline" "--source" "--name" "demo" stdout "Installed demo\n"
+        run "doctor" contains "ok   demo"
+        run "run" "demo" "--" "두 단어" "" "a&b" "quote\"" "end\\" status 42 stdout "두 단어\n\na&b\nquote\"\nend\\\n"
+        exec "${tmp}/prefix 한글/bin/demo" "literal (1)" "a&b" status 42 stdout "literal (1)\na&b\n"
+        run "update" "demo" "--offline" stdout "Updated demo\n"
+        run "remove" "demo" stdout "Removed demo\n"
+        run "list" stdout ""
+    }
+    test shell "Report the official shell platforms and allow an unrelated local command named jsh" {
+        run "info" "jihoop-lang/jsh" contains "Platforms  Linux, macOS"
+        write "${tmp}/local.jhp" "fn main() -> i64 { 29 }"
+        run "install" "${tmp}/local.jhp" "--name" "jsh" "--offline" stdout "Installed jsh\n"
+        run "run" "jsh" status 29
+        run "remove" "jsh" stdout "Removed jsh\n"
+    }
+    test rollback "Keep the current program available after a missing builder aborts an update" {
+        write "${tmp}/stable.jhp" "fn main() -> i64 { 38 }"
+        run "install" "${tmp}/stable.jhp" "--offline" stdout "Installed stable\n"
+        env "JBUILD" "${tmp}/missing-builder"
+        run "update" "stable" "--offline" status 1 diagnostic "source installation needs jbuild"
+        run "run" "stable" status 38
+        run "doctor" contains "ok   stable"
+        run "remove" "stable" stdout "Removed stable\n"
+    }
+    test ownership "Leave a pre-existing command untouched when installing a local source" {
+        run "init" "${tmp}/prefix 한글"
+        run "init" "${tmp}/prefix 한글/bin"
+        write "${tmp}/prefix 한글/bin/demo" "unrelated"
+        write "${tmp}/prefix 한글/bin/demo.exe" "unrelated"
+        write "${tmp}/source.jhp" "fn main() {}"
+        run "install" "${tmp}/source.jhp" "--name" "demo" "--offline" status 1 diagnostic "command already exists"
+        run "list" stdout ""
+    }
+    test library "Install, inspect and remove a library while keeping its original sources" {
+        run "init" "${tmp}/libsource"
+        write "${tmp}/libsource/mod.jhp" "pub const VALUE: i64 = 42"
+        write "${tmp}/catalog.jpm" `library "sample" path "libsource" entry "mod.jhp"`
+        env "JPM_CATALOG" "${tmp}/catalog.jpm"
+        run "install" "sample" "--offline" stdout "Installed sample\n"
+        run "doctor" contains "ok   sample"
+        run "path" "sample" contains "source"
+        run "update" "sample" "--offline" stdout "Updated sample\n"
+        run "remove" "sample" stdout "Removed sample\n"
+        exec "${jihoop}" "check" "--lib" "${tmp}/libsource/mod.jhp"
+    }
+    test deps "Resolve and remove an offline dependency from a local project" {
+        run "init" "${tmp}/project"
+        run "init" "${tmp}/local-lib"
+        cwd "${tmp}/project"
+        run "deps" "add" "helpers" "path" "../local-lib"
+        run "deps" "path" "helpers" contains "local-lib"
+        run "deps" "fetch" "--offline"
+        run "deps" "remove" "helpers"
+        run "deps" stdout ""
+    }
+    test prefix "Choose the home-directory prefix when no explicit prefix is set" {
+        unset "JPM_PREFIX"
+        env "HOME" "${tmp}/user"
+        env "USERPROFILE" "${tmp}/user"
+        run "doctor" contains ".local/bin"
+        run "list" stdout ""
+    }
+}
+
+// CI unpacks the published tree under out/bundle on its native host.
+group bundle "Desktop archive with private build tools" optional {
+    test tools "Use only the extracted tools to install and run an offline program" {
+        unset "JBUILD"
+        unset "JIHOOP"
+        unset "JIHOOP_LIB"
+        unset "JPM_CATALOG"
+        env "JPM_PREFIX" "${tmp}/prefix"
+        env "PATH" ""
+        exec "${root}/out/bundle/bin/jpm${exe}" "--version" stdout "jpm 0.2.0\n"
+        exec "${root}/out/bundle/bin/jpm" "search" "folio" contains "folio"
+        exec "${root}/out/bundle/bin/jpm" "init" "${tmp}/sample"
+        exec "${root}/out/bundle/bin/jpm" "install" "${tmp}/sample" "--source" "--offline" stdout "Installed sample\n"
+        exec "${root}/out/bundle/bin/jpm" "doctor" contains "ok   sample"
+        exec "${tmp}/prefix/bin/sample" stdout "Hello, jihoop!\n"
+        exec "${root}/out/bundle/bin/jpm" "remove" "sample" stdout "Removed sample\n"
+    }
+}
