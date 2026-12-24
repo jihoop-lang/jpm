@@ -23,10 +23,10 @@ jobs:
       - uses: jihoop-lang/jbuild@4ce73d6a35ca7915700a880d76555fc5e2674787
       - name: Check packages, rollback and terminal behavior
         run: env -u JIHOOP jbuild test
-      - name: Prepare the terminal and its two runtime dependencies
+      - name: Prepare the terminal and its runtime dependencies
         run: |
           mkdir -p "$RUNNER_TEMP/workspace"
-          for repo in jterm gui tui; do
+          for repo in jterm gui tui image compress; do
             git clone --quiet "https://github.com/jihoop-lang/$repo.git" "$RUNNER_TEMP/workspace/$repo"
           done
       - name: Verify the site and install jterm with the development and private tools

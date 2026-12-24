@@ -266,7 +266,7 @@ Jihoop Script로 `jbuild test`를 실행하면 임시 설치 경로에서 명령
 패키지 업데이트를 검사합니다. 터미널 테스트에는 tui의 [공용 PTY 도구](https://github.com/jihoop-lang/tui/tree/main/testing)를 사용합니다.
 
 `jbuild test release`는 로컬 Git 저장소와 모의 다운로드를 사용합니다.
-옆에 jterm, gui, tui 저장소가 있으면 `jbuild test workspace/jterm`으로
+옆에 jterm, gui, tui, image, compress 저장소가 있으면 `jbuild test workspace/jterm`으로
 jway 없이 깨끗한 Git 저장소에서 jterm을 설치하고 오프라인으로 다시 빌드합니다.
 `jbuild test workspace/installer`는 로컬에서 따로 복사한 개발 도구로 같은 과정을
 확인합니다. Pages CI에서는 실제 웹 설치기에 포함된 도구를 씁니다.

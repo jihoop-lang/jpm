@@ -264,8 +264,9 @@ Run `jbuild test` with Jihoop Script to check the CLI, Git registry and
 package updates in temporary prefixes. The terminal tests use the
 [shared PTY driver](https://github.com/jihoop-lang/tui/tree/main/testing) from tui.
 `jbuild test release` uses local Git repositories and simulated downloads.
-With jterm, gui and tui checked out alongside jpm, `jbuild test workspace/jterm`
-checks a clean source install and an offline rebuild without jway.
+With jterm, gui, tui, image and compress checked out alongside jpm,
+`jbuild test workspace/jterm` checks a clean source install and an offline
+rebuild without jway.
 `jbuild test workspace/installer` repeats this with private development
 tools locally and with the actual website installer in Pages CI.
 See [LICENSE](LICENSE) and [NOTICE](NOTICE).

@@ -220,7 +220,7 @@ group workspace "Source installs from sibling repositories" optional {
         use tools
         env "HOST_ARCH" "${arch}"
     }
-    test jterm "Fall back to the two locked terminal dependencies while its test manifest names a missing compositor" {
+    test jterm "Build the image-capable terminal from locked dependencies without a test compositor" {
         script `
             import "testing/jterm.jhps" { terminal }
             terminal(false)

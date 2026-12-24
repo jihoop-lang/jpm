@@ -29,7 +29,8 @@ pub fn terminal(installer) {
     let repo = org + "/jterm.git"
     let siblings = env().get("JPM_WORKSPACE", root + "/..")
     mkdir(repo)
-    for name in ["gui", "tui"] {
+    let names = ["compress", "image", "gui", "tui"]
+    for name in names {
         command(["ln", "-s", siblings + "/" + name, org + "/" + name + ".git"])
     }
     let src = siblings + "/jterm/"
@@ -59,20 +60,21 @@ pub fn terminal(installer) {
     assert(read_text(checkout + "/jihoop.lock") == lock)
     let compiler = if installer { work + "/bin/jihoop" } else { official.JIHOOP }
     let options = {"cwd": checkout, "env": offline(official)}
-    let gui = run_checked([compiler, "path", "gui"], options).stdout.trim()
-    let tui = run_checked([compiler, "path", "tui"], options).stdout.trim()
+    let paths = {name: run_checked([compiler, "path", name], options).stdout.trim() for name in names}
     let deps = checkout + "/.jihoop/deps"
-    assert(sorted([deps + "/" + file for file in listdir(deps)]) == sorted([gui, tui]))
+    assert(sorted([deps + "/" + file for file in listdir(deps)]) == sorted([paths[name] for name in names]))
     assert(!exists(checkout + "/out") && !exists(checkout + "/testing/.jihoop"))
     let payload = official.JPM_PREFIX + "/share/jpm/apps/jterm/payload"
     assert(sorted(listdir(payload)) == ["LICENSE", "assets", "bin", "package.jbuild"])
     command(["cmp", src + "LICENSE", payload + "/LICENSE"])
     for file in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
         assert(file_size(payload + "/assets/" + file) > 0)
-        command(["cmp", gui + "/assets/" + file, payload + "/assets/" + file])
+        command(["cmp", paths.gui + "/assets/" + file, payload + "/assets/" + file])
     }
     assert(command([pm, "run", "jterm", "--", "--version"], offline(official)).starts_with("jterm "))
     command([pm, "update", "jterm", "--offline"], offline(official))
     let help = command([official.JPM_PREFIX + "/bin/jterm", "--help"], offline(official))
-    assert("[-e PROGRAM" in help && "Wayland terminal" in help)
+    assert("[-e PROGRAM" in help && "Wayland terminal" in help && "--imgcat FILE" in help)
+    let output = command([official.JPM_PREFIX + "/bin/jterm", "--imgcat", src + "examples/gallery.png"], offline(official))
+    assert(output.starts_with("\x1b]1337;File=inline=1:iVBORw0KGgo") && output.ends_with("\x07\n"))
 }
