@@ -294,6 +294,8 @@ trying `jihoop-lang/NAME`. Use `./NAME` for a local path and
 | `jway` | Private headless Wayland compositor |
 | `tui` | Interactive terminal gallery |
 | `jpm` | This package manager and its registry |
+| `compress` | Source library for DEFLATE, zlib, gzip and checksums |
+| `image` | Source library for reading images into RGBA pixels |
 | `libmath` | A source library of checked proofs |
 | `jlogs`, `jsales`, `jtop` | Script tools for HTTP logs, CSV sales reports and word counts |
 

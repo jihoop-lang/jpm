@@ -290,6 +290,8 @@ jpm remove folio
 | `jway` | 전용 헤드리스 Wayland 컴포지터 |
 | `tui` | 대화형 터미널 갤러리 |
 | `jpm` | 패키지 매니저와 레지스트리 |
+| `compress` | DEFLATE, zlib, gzip 압축 해제와 체크섬 계산 라이브러리 소스 |
+| `image` | 이미지 파일을 RGBA 픽셀로 읽는 라이브러리 소스 |
 | `libmath` | 검증된 수학 라이브러리 소스 |
 | `jlogs`, `jsales`, `jtop` | HTTP 로그 분석, CSV 매출 집계, 단어 빈도 계산 도구 |
 

@@ -10,10 +10,14 @@ group registry "Organization registry and local Git mirrors" {
     test bundled "Validate repository links and each built-in package name" {
         script `
             let names = [row.split_once("\t")[0] for row in jpm(["search"]).trim().split("\n")]
-            for name in ["folio", "gui", "jbuild", "jem", "jihoop", "jihoop-script", "jpm", "jsh", "jterm", "jway", "libmath", "tui"] {
+            for name in ["compress", "folio", "gui", "image", "jbuild", "jem", "jihoop", "jihoop-script", "jpm", "jsh", "jterm", "jway", "libmath", "tui"] {
                 assert(name in names, name)
             }
             for name in names { assert("https://github.com/jihoop-lang/" in jpm(["info", name])) }
+            assert("compress\tlibrary\t" in jpm(["search", "gzip"]))
+            assert("image\tlibrary\t" in jpm(["search", "픽셀"]))
+            assert("jihoop\t" in jpm(["search", "lessons"]))
+            assert("jihoop\t" in jpm(["search", "연습"]))
             assert("jterm" in jpm(["search", "터미널"]))
             assert("jway" in jpm(["search", "headless"]))
             assert("gui" in jpm(["search", "Vulkan"]))
