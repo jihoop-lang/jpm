@@ -123,7 +123,7 @@ fn install_args(m: *Manager, n: i64, args: **u8) -> i64 {
 
 fn command(argc: i64, argv: **u8) -> i64 {
     let cmd = if argc == 1 { "tui" } else { argv[1] }
-    if equal(cmd, "--version") { println("jpm 0.2.0"); return 0 }
+    if equal(cmd, "--version") { println("jpm 0.3.0"); return 0 }
     if equal(cmd, "--help") || equal(cmd, "-h") { return usage(1) }
     if equal(cmd, "--link-tools") && argc == 3 { return link_tools(arena(), argv[2]) }
     let m = manager(arena(), argv + argc + 1)

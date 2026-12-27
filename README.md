@@ -12,6 +12,8 @@ repository name before it appears there. jpm installs GitHub release
 packages or asks [jbuild](https://github.com/jihoop-lang/jbuild) to build
 from source. It manages downloads, installation records and commands.
 
+New to Jihoop? Install jpm below, then [try a lesson or run your first project](#try-jihoop).
+
 ## Install on Linux
 
 See the [Linux instructions](https://jihoop-lang.github.io/jpm/#linux) or read the [installer](https://jihoop-lang.github.io/jpm/install.sh).
@@ -56,7 +58,7 @@ extracted directory together. Run the commands below in the download directory.
 On macOS, use Terminal.
 
 ```sh
-bundle=jpm-v0.2.0-aarch64-macos
+bundle=jpm-v0.3.0-aarch64-macos
 awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS |
   shasum -a 256 -c - &&
 tar -xzf "$bundle.tar.gz" &&
@@ -69,7 +71,7 @@ On Windows, use PowerShell.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $bundle = 'jpm-v0.2.0-x86_64-windows'
+  $bundle = 'jpm-v0.3.0-x86_64-windows'
   $file = "$bundle.tar.gz"
   $hash = (Get-FileHash $file -Algorithm SHA256).Hash
   if ("$hash  $file" -notin (Get-Content .\SHA256SUMS)) {
@@ -88,6 +90,47 @@ directory first so managed commands take precedence over the bundled tools.
 To upgrade the bundle, extract the new version in a fresh directory and
 update PATH. User packages stay in `JPM_PREFIX`. Install Git and curl for
 online installs. The registry browser and local native builds work offline.
+
+## Try Jihoop
+
+The jpm 0.3.0 website bundle includes Jihoop 0.19.0. Try the first lesson
+in the same terminal. At the prompt, enter `6 * 7` to count the lanterns.
+Use `:hint` for a clue or `:quit` to stop.
+
+```sh
+jpm learn --en
+```
+
+Use `jpm learn --list` to see the lessons, or `jpm learn --en 6` to try
+the proof. When the compiler suggests `jihoop learn`, you can use
+`jpm learn` with the same arguments. For Korean, use `jpm learn --ko`.
+If jpm already manages a Jihoop compiler, it takes precedence over the
+bundle. Update it or set `JIHOOP` to a Jihoop 0.19.0 executable.
+
+To start a project, choose a new directory name. Run the remaining commands
+after `jpm init` succeeds.
+
+```sh
+jpm init gardens
+cd gardens
+jpm run .
+```
+
+The starter prints `Hello, jihoop!`. Replace the one line in `src/main.jhp`
+with the following program. Run `jpm run .` again to see 1, 4 and 9. Change
+the last number in the range to 4 and predict the extra line.
+
+```jihoop
+fn square(n) = n * n
+for n in 1..=3 { println(square(n)) }
+```
+
+The dot selects the `jihoop.jihoop` in this directory. jpm asks the
+compiler to run its entry using local dependencies and leaves installed
+commands alone. For uncached dependencies, run `jpm deps fetch` first.
+A `.jhps` entry requires Jihoop Script. Use `jpm run . -- "two words"`
+to pass one argument. `jpm run NAME` still runs an installed command.
+Run only code you trust. Programs and lesson answers run with your privileges.
 
 ## Build on macOS ARM64 or Windows x64
 
@@ -150,8 +193,9 @@ The [jpm release packages](https://github.com/jihoop-lang/jpm/releases) for all 
 command and registry. For a first install, use the
 [website bundles](https://jihoop-lang.github.io/jpm/).
 They also include jbuild and Jihoop for building programs from source.
-To install jpm 0.2.0 from source, use jbuild 0.2.0 or later. Earlier
-versions cannot read the desktop `target` declarations in [release.jbuild](release.jbuild).
+To install jpm 0.3.0 from source, use Jihoop 0.19.0 and jbuild 0.2.0
+or later. Earlier jbuild versions cannot read the desktop `target`
+declarations in [release.jbuild](release.jbuild).
 
 If the release has no checksum for this build, jpm asks `jbuild stage` to
 prepare one host installation. A download or validation error stops the
@@ -367,7 +411,8 @@ commit. Only install packages you trust. Installed programs run with your privil
 - `JIHOOP` and `JIHOOP_SCRIPT` select the compilers. Otherwise jpm checks
   its managed compilers, beside its executable, then PATH. For development, `jbuild build` also
   recognizes sibling checkouts of both compilers.
-- `JPM_LANG=ko` or `JPM_LANG=en` sets the initial TUI language.
+- `JPM_LANG=ko` or `JPM_LANG=en` sets the language of the browser,
+  lessons and Jihoop project hints. A lesson's explicit language flag wins.
 - `JPM_CATALOG` selects a local file in place of the default registry.
   With a custom catalog, unknown bare names never fall back to GitHub.
   Relative paths start beside the catalog. Use one declaration per command.

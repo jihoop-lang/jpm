@@ -64,6 +64,6 @@ main() {
         echo '  export PATH="$HOME/.local/bin:$PATH"'
     fi
     command -v git >/dev/null || echo 'Install Git to fetch packages from the registry.'
-    echo 'Try: jpm search'
+    echo 'Try jpm learn for a Jihoop lesson or jpm search to browse packages.'
 }
 main "$@"

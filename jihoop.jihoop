@@ -1,5 +1,5 @@
 package "jpm" {
-    version "0.2.0"
+    version "0.3.0"
     entry "src/main.jhp"
 }
 dep tui git "https://github.com/jihoop-lang/tui.git" tag "v0.2.1"

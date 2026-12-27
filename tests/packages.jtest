@@ -7,7 +7,7 @@ group cli "Metadata, the bundled catalog and first projects" {
     }
     test version "Show the release and explain why an interactive command needs a terminal" {
         script `
-            assert(check(["--version"]) == "jpm 0.2.0\n")
+            assert(check(["--version"]) == "jpm 0.3.0\n")
             assert("open a terminal" in check([], 1))
         `
     }

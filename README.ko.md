@@ -12,6 +12,8 @@ Linux x86-64와 ARM64, macOS ARM64, Windows x64에서
 릴리스 패키지를 받거나 [jbuild](https://github.com/jihoop-lang/jbuild)에
 소스 빌드를 요청합니다. 다운로드, 설치 기록과 명령은 jpm이 관리합니다.
 
+Jihoop이 처음이라면 아래 안내로 jpm을 설치하고 [첫 연습과 프로젝트](#jihoop-시작하기)를 실행해 보세요.
+
 ## Linux에 설치하기
 
 [Linux 설치 안내](https://jihoop-lang.github.io/jpm/?lang=ko#linux)와 [설치 스크립트](https://jihoop-lang.github.io/jpm/install.sh)를 확인하세요.
@@ -57,7 +59,7 @@ jterm -e jsh
 macOS에서는 터미널을 사용하세요.
 
 ```sh
-bundle=jpm-v0.2.0-aarch64-macos
+bundle=jpm-v0.3.0-aarch64-macos
 awk -v name="$bundle.tar.gz" '$2 == name' SHA256SUMS |
   shasum -a 256 -c - &&
 tar -xzf "$bundle.tar.gz" &&
@@ -70,7 +72,7 @@ Windows에서는 PowerShell을 사용하세요.
 ```powershell
 & {
   $ErrorActionPreference = 'Stop'
-  $bundle = 'jpm-v0.2.0-x86_64-windows'
+  $bundle = 'jpm-v0.3.0-x86_64-windows'
   $file = "$bundle.tar.gz"
   $hash = (Get-FileHash $file -Algorithm SHA256).Hash
   if ("$hash  $file" -notin (Get-Content .\SHA256SUMS)) {
@@ -89,6 +91,47 @@ Windows에서는 PowerShell을 사용하세요.
 다른 폴더에 풀고 PATH를 바꾸세요. 사용자 패키지는 `JPM_PREFIX`에 그대로 남습니다.
 온라인 설치에는 Git과 curl이 필요합니다. 레지스트리를 탐색하거나 로컬에서 네이티브
 프로그램을 빌드할 때는 인터넷 연결이 필요 없습니다.
+
+## Jihoop 시작하기
+
+웹사이트의 jpm 0.3.0 설치 파일에는 Jihoop 0.19.0이 들어 있습니다.
+설치한 터미널에서 첫 연습을 시작하세요. 입력을 기다리면 `6 * 7`을
+입력해 등불의 개수를 구해 보세요. 힌트는 `:hint`, 종료는 `:quit`입니다.
+
+```sh
+jpm learn --ko
+```
+
+`jpm learn --list`로 연습 목록을 보고 `jpm learn --ko 6`으로 증명에 도전할 수
+있습니다. 화면에 `jihoop learn`이 나오면 같은 인수를 `jpm learn` 뒤에 붙여도
+됩니다. 영어로 연습하려면 `jpm learn --en`을 실행하세요.
+이미 jpm으로 Jihoop을 설치했다면 그 컴파일러를 먼저 사용합니다.
+컴파일러를 업데이트하거나 `JIHOOP`에 Jihoop 0.19.0 실행 파일 경로를 지정하세요.
+
+새 프로젝트를 만들 때는 아직 없는 폴더 이름을 고르세요.
+`jpm init`이 성공하면 나머지 명령을 실행하세요.
+
+```sh
+jpm init gardens
+cd gardens
+jpm run .
+```
+
+처음에는 `Hello, jihoop!`이 나옵니다. `src/main.jhp`의 한 줄을 아래 코드로
+바꾸고 `jpm run .`을 다시 실행하면 1, 4, 9가 차례로 나옵니다.
+범위의 끝을 4로 바꾸면 마지막 줄에 어떤 수가 나올지 맞혀 보세요.
+
+```jihoop
+fn square(n) = n * n
+for n in 1..=3 { println(square(n)) }
+```
+
+점 하나는 현재 폴더의 `jihoop.jihoop`을 가리킵니다. 컴파일러가 로컬 의존성을
+사용해 진입 파일을 실행하며 기존 설치는 그대로 유지됩니다. 캐시에 없는
+의존성은 먼저 `jpm deps fetch`로 받으세요. 진입 파일이 `.jhps`라면 Jihoop
+Script가 필요합니다. `jpm run . -- "두 단어"`는 인수 하나를 전달합니다.
+`jpm run 이름`은 기존처럼 설치한 명령을 실행합니다. 프로그램과 연습 답안이
+내 계정 권한으로 실행되므로 신뢰할 수 있는 코드만 실행하세요.
 
 ## macOS ARM64와 Windows x64에서 빌드하기
 
@@ -149,8 +192,8 @@ USTAR 안의 일반 파일과 디렉터리만 허용하며 압축 파일은 최�
 네 대상의 [jpm 릴리스 패키지](https://github.com/jihoop-lang/jpm/releases)에는 명령과 레지스트리가 들어 있습니다.
 처음 설치할 때는 [웹사이트의 설치 파일](https://jihoop-lang.github.io/jpm/?lang=ko)을
 사용하세요. 소스에서 프로그램을 빌드할 때 쓰는 jbuild와 Jihoop도 포함됩니다.
-jpm 0.2.0을 소스에서 설치하려면 jbuild 0.2.0 이상을 사용하세요.
-이전 버전은 [release.jbuild](release.jbuild)에서 데스크톱용 `target` 선언을 읽을 수 없습니다.
+jpm 0.3.0을 소스에서 설치하려면 Jihoop 0.19.0과 jbuild 0.2.0 이상을 사용하세요.
+이전 jbuild 버전은 [release.jbuild](release.jbuild)에서 데스크톱용 `target` 선언을 읽을 수 없습니다.
 
 해당 빌드의 체크섬이 릴리스에 없으면 `jbuild stage`에 현재 컴퓨터용 설치
 파일을 만들도록 요청합니다. 다운로드나 검증에 실패하면 설치를 중단하고 기존
@@ -369,7 +412,8 @@ HEAD이며 `--branch`, `--tag`, `--rev` 중 하나로 선택할 수 있습니다
 - `JIHOOP`, `JIHOOP_SCRIPT`로 컴파일러를 지정할 수 있습니다. 기본적으로
   jpm이 관리하는 컴파일러, jpm 실행 파일 옆, PATH 순으로 찾습니다. `jbuild build`는 같은 상위 폴더에 있는
   두 컴파일러의 빌드도 인식합니다.
-- `JPM_LANG=ko` 또는 `JPM_LANG=en`으로 첫 화면의 언어를 선택합니다.
+- `JPM_LANG=ko` 또는 `JPM_LANG=en`으로 패키지 목록, 연습과 Jihoop 프로젝트
+  힌트의 언어를 선택합니다. 연습 명령에서 언어를 지정하면 그 설정을 우선합니다.
 - `JPM_CATALOG`에 로컬 파일을 지정하면 기본 목록을 대체합니다.
   이때 목록에 없는 이름만 입력하면 GitHub를 자동으로 조회하지 않습니다.
   상대 경로는 목록 파일을 기준으로 해석합니다.

@@ -13,6 +13,10 @@ if grep -E '(href|id)="#?(packages|projects)"|type="search"|@[A-Z_]+@' "$page"; 
     exit 1
 fi
 grep -qF 'id="downloads"' "$page"
+grep -qF 'jpm learn --en' "$page"
+grep -qF 'jpm learn --ko' "$page"
+grep -qF 'jpm init gardens' "$page"
+grep -qF 'jpm run .' "$page"
 for os in linux macos windows; do
     grep -qF "href=\"#$os\"" "$page"
     section=$JBUILD_TMP/$os.html
@@ -111,7 +115,10 @@ jpm search | grep '^jway'
 jpm search | grep '^gui'
 jpm --version
 cd "$work"
+lesson=$(jpm learn --en 1 --try '6 * 7')
+echo "$lesson" | grep -qF 'Passed!'
 jpm init sample
+(cd sample && test "$(jpm run .)" = 'Hello, jihoop!')
 jpm install ./sample --source --offline
 test "$(sample)" = 'Hello, jihoop!'
 jpm doctor

@@ -154,12 +154,15 @@ group bundle "Desktop archive with private build tools" optional {
         unset "JPM_CATALOG"
         env "JPM_PREFIX" "${tmp}/prefix"
         env "PATH" ""
-        exec "${root}/out/bundle/bin/jpm${exe}" "--version" stdout "jpm 0.2.0\n"
+        exec "${root}/out/bundle/bin/jpm${exe}" "--version" stdout "jpm 0.3.0\n"
         exec "${root}/out/bundle/bin/jpm" "search" "folio" contains "folio"
         exec "${root}/out/bundle/bin/jpm" "init" "${tmp}/sample"
         exec "${root}/out/bundle/bin/jpm" "install" "${tmp}/sample" "--source" "--offline" stdout "Installed sample\n"
         exec "${root}/out/bundle/bin/jpm" "doctor" contains "ok   sample"
         exec "${tmp}/prefix/bin/sample" stdout "Hello, jihoop!\n"
         exec "${root}/out/bundle/bin/jpm" "remove" "sample" stdout "Removed sample\n"
+        cwd "${tmp}/sample"
+        exec "${root}/out/bundle/bin/jpm" "learn" "--ko" "--list" contains "등불"
+        exec "${root}/out/bundle/bin/jpm" "run" "." stdout "Hello, jihoop!\n"
     }
 }
