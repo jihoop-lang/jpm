@@ -1,5 +1,11 @@
 # jpm
 
+> **보관된 저장소입니다.** [Jihoop의 main 브랜치](https://github.com/jihoop-lang/jihoop)를
+> 빌드한 뒤 `jihoop tool search --ko`로 검색하고 `jihoop install jsh`로 설치하세요.
+> Jihoop은 소스에서 빌드하고 설치 내역을 따로 관리합니다.
+> [이전 안내](https://github.com/jihoop-lang/jihoop/blob/main/docs/ko/tools.md)를 참고하세요.
+> 아래 내용은 마지막 독립 버전을 설명합니다.
+
 [Jihoop 프로젝트](https://jihoop-lang.github.io/ko/) · [기여 안내](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.ko.md)
 
 [English](README.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)

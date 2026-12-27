@@ -1,5 +1,10 @@
 # jpm
 
+> **Archived.** Build [Jihoop from main](https://github.com/jihoop-lang/jihoop)
+> and use `jihoop tool search` or `jihoop install jsh`. Jihoop builds from source
+> and keeps its own installation records. See the [migration guide](https://github.com/jihoop-lang/jihoop/blob/main/docs/tools.md).
+> The instructions below describe the last standalone version.
+
 [The Jihoop Project](https://jihoop-lang.github.io/) · [Contributing](https://github.com/jihoop-lang/.github/blob/main/CONTRIBUTING.md)
 
 [한국어](README.ko.md) · [jihoop](https://github.com/jihoop-lang/jihoop) · [Jihoop Script](https://github.com/jihoop-lang/jihoop-script)
