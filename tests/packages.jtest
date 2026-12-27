@@ -1,8 +1,8 @@
-group cli "Metadata, the bundled catalog and argument handling" {
+group cli "Metadata, the bundled catalog and first projects" {
     before {
         use tools
         prelude `
-            import "testing/client.jhps" { check, prefix }
+            import "testing/client.jhps" { check, prefix, work }
         `
     }
     test version "Show the release and explain why an interactive command needs a terminal" {
@@ -13,6 +13,22 @@ group cli "Metadata, the bundled catalog and argument handling" {
     }
     test list "List without creating an empty package prefix" {
         script `assert(check(["list"]) == "" && !exists(prefix))`
+    }
+    test edit "Rerun the edited starter and preserve an edit with a typo" {
+        script """
+            check(["init"])
+            let entry = work + "/src/main.jhp"
+            assert(read_text(entry) == 'println("Hello, jihoop!")\n')
+            let source = `fn square(n) = n * n
+            for n in 1..=3 { println(square(n)) }`
+            write_text(entry, source)
+            assert(check(["run", "."]) == "1\n4\n9\n")
+            write_text(entry, source.replace("square(n))", "squar(n))"))
+            assert("square" in check(["run", "."], 1))
+            assert("squar(n))" in read_text(entry) && !exists(prefix))
+            write_text(entry, source)
+            assert(check(["run", "."]) == "1\n4\n9\n")
+        """
     }
     test search "Find native and Script apps by English and Korean descriptions" {
         script `
@@ -136,6 +152,18 @@ group install "Local applications, atomic updates and command ownership" {
             check(["install", ".", "--entry", "../escape.jhp"], 2)
             assert(!exists(prefix + "/bad") && check(["list"]) == "")
         `
+    }
+    test script-project "Run a Script project through its own compiler without staging a command" {
+        script """
+            let settings = offline(config)
+            settings.JIHOOP = work + "/missing"
+            write_text(work + "/jihoop.jihoop", `package "name" { entry "echo.jhps" }`)
+            write_text(work + "/echo.jhps", `for arg in args { println(arg) }`)
+            assert(check(["run", ".", "--", "한 글", "--source"], 0, settings) == "한 글\n--source\n")
+            settings.JIHOOP_SCRIPT = work + "/missing"
+            assert("JIHOOP_SCRIPT" in check(["run", "."], 1, settings))
+            assert(!exists(prefix))
+        """
     }
     test scripts "Run standalone Script files and Script manifest entries with an empty PATH" {
         script """

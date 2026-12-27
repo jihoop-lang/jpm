@@ -20,7 +20,9 @@ include "project.jhp"
 fn usage(fd: i64) -> i64 {
     put(fd, `jpm · Jihoop Project Package Manager
 
-  jpm init [DIR]                   Create a Jihoop project
+  jpm learn [--ko | --en] [STEP]   Try Jihoop lessons, or use --list
+  jpm init [DIR]                   Create a project with a runnable src/main.jhp
+  jpm run . [-- ARG ...]           Run this project using local dependencies
   jpm deps [list]                  Show direct dependencies and locked commits
   jpm deps path NAME               Print a direct dependency directory offline
   jpm deps add NAME                Use the catalog, an install or jihoop-lang/NAME
@@ -40,7 +42,7 @@ fn usage(fd: i64) -> i64 {
   jpm update NAME [OPTIONS]        Update the recorded installation
   jpm update --all                 Update changed Git packages, skipping exact pins
   jpm remove NAME                  Remove a managed package
-  jpm run NAME [-- ARG ...]        Run without changing PATH
+  jpm run NAME [-- ARG ...]        Run an installed program without changing PATH
 
 SOURCE can be NAME, jihoop-lang/REPO, a project directory, a .jhp or .jhps file,
 or an HTTPS or file:/// Git URL. Unlisted names use jihoop-lang after local paths.
@@ -127,7 +129,8 @@ fn command(argc: i64, argv: **u8) -> i64 {
     let m = manager(arena(), argv + argc + 1)
     if equal(cmd, "--ui-job") && (argc == 6 || argc == 7) { return ui_job(m, argc, argv) }
     if equal(cmd, "--prepare") && argc == 3 { return prepare_install(m, argv[2]) }
-    if equal(cmd, "init") { return manage_packages(m.mem, m.env, argc, argv) }
+    if equal(cmd, "learn") { learn(m, argc - 2, argv + 2) }
+    if equal(cmd, "init") { return create_project(m, argc, argv) }
     if equal(cmd, "deps") { return project_deps(m, argc - 1, argv + 1) }
     if equal(cmd, "doctor") && argc == 2 { return doctor(m) }
     if equal(cmd, "tui") && argc <= 2 { return browse(m) }
@@ -190,6 +193,7 @@ fn command(argc: i64, argv: **u8) -> i64 {
     }
     if equal(cmd, "run") && argc >= 3 {
         let start = if argc > 3 && equal(argv[3], "--") { 4 } else { 3 }
+        if equal(argv[2], ".") { run_project(m, argc - start, argv + start) }
         run_app(m, argv[2], argc - start, argv + start)
     }
     return usage(2)

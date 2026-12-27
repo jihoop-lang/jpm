@@ -14,6 +14,66 @@ group portable "Native package transactions on the current host" {
         env "PATH" ""
         exec "package/bin/jpm${exe}" "info" "jem" contains "https://github.com/jihoop-lang/jem.git"
     }
+    test first "Create and run a project with no installation or PATH tools" {
+        env "PATH" ""
+        env "JPM_LANG" "ko"
+        run "init" "--help" contains "src/main.jhp"
+        run "init" "${tmp}/first project" contains "jpm run ."
+        cwd "${tmp}/first project"
+        run "run" "." stdout "Hello, jihoop!\n"
+        run "init" status 1 diagnostic "already exists"
+        run "run" "." stdout "Hello, jihoop!\n"
+        run "run" "app" status 1 diagnostic "not installed"
+        run "list" stdout ""
+    }
+    test project-args "Honor a custom project entry and pass even compiler options as literal arguments" {
+        cwd "${tmp}"
+        write "${tmp}/jihoop.jihoop" `package "sample" { entry "app.jhp" }`
+        write "${tmp}/app.jhp" `
+            fn main(argc: i64, argv: **u8) -> i64 {
+                for i in 1..argc { println(argv[i]) }
+                42
+            }
+        `
+        run "run" "." "--" "두 단어" "" "a&b" "--" status 42 stdout "두 단어\n\na&b\n--\n"
+        run "run" "." "-e" "println(123)" status 42 stdout "-e\nprintln(123)\n"
+    }
+    test project-guards "Refuse parent projects and invalid explicit compilers without fallback" {
+        env "JPM_LANG" "en"
+        run "init" "${tmp}/parent"
+        cwd "${tmp}/parent/src"
+        run "run" "." status 1 diagnostic "jpm init"
+        cwd "${tmp}/parent"
+        env "JIHOOP" "${tmp}/missing"
+        run "run" "." status 1 diagnostic "set JIHOOP"
+        run "learn" "--list" status 1 diagnostic "set JIHOOP"
+        env "JIHOOP" "${bin}"
+        run "run" "." status 1 diagnostic "set JIHOOP"
+    }
+    test project-offline "Keep uncached project dependencies offline" {
+        cwd "${tmp}"
+        env "PATH" ""
+        env "JPM_LANG" "en"
+        write "${tmp}/jihoop.jihoop" `
+            package "sample" { entry "app.jhp" }
+            dep helpers git "file:///missing-helpers.git" branch "main"
+        `
+        write "${tmp}/app.jhp" `
+            import helpers
+            println(helpers.square(3))
+        `
+        run "run" "." status 1 diagnostic "dependency unavailable offline"
+    }
+    test learn "Try a lesson through the selected compiler and override the browser language" {
+        env "PATH" ""
+        env "JPM_LANG" "ko"
+        run "learn" "1" "--try" "6 * 7" contains "통과!"
+        run "learn" "--en" "1" "--try" "6 * 7" contains "Passed!"
+        run "learn" "--en" "1" "--try" "6 + 7" status 1 contains "13"
+        run "learn" "--en" "6" "--try" "decide" contains "Passed!"
+        run "learn" "--ko" "--list" contains "등불"
+        run "list" stdout ""
+    }
     test source "Run the installed command and preserve literal arguments, status and Unicode paths" {
         write "${tmp}/앱 source.jhp" `
             fn main(argc: i64, argv: **u8) -> i64 {

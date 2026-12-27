@@ -1,4 +1,70 @@
 // Use the same manifest editor, resolver and lock writer as the compiler.
+fn create_project(m: *Manager, argc: i64, argv: **u8) -> i64 {
+    if argc == 3 && equal(argv[2], "--help") {
+        println("jpm init [DIR]")
+    } else {
+        let status = manage_packages(m.mem, m.env, argc, argv)
+        if status != 0 { return status }
+    }
+    println(tr(m, "Edit src/main.jhp and type 'jpm run .' in the project directory.",
+        "프로젝트 폴더에서 src/main.jhp를 편집하고 'jpm run .'을 입력하세요."))
+    0
+}
+
+// Use the same tool order as source installs. The website bundle keeps its
+// compiler next to jpm, so these commands work even with an empty PATH.
+fn invoke_compiler(m: *Manager, script: bool, args: **u8) {
+    let name = if script { "jihoop-script" } else { "jihoop" }
+    var tool = environment.nonempty(m.env, if script { "JIHOOP_SCRIPT" } else { "JIHOOP" })
+    if tool == null { tool = compiler_tool(m, name) }
+    if tool == null { tool = name }
+    let exe = host_process.resolve(m.mem, null, environment.get(m.env, "PATH"), tool)
+    // In particular, JIHOOP pointing to jpm must not recurse on 'learn'.
+    let file = if exe == null { null } else { host_path.canonical(m.mem, exe) }
+    if exe == null || (file != null && m.exe != null && equal(file, m.exe)) {
+        if script {
+            fail(tr(m, "install Jihoop Script or set JIHOOP_SCRIPT to its executable",
+                "Jihoop Script를 설치하거나 JIHOOP_SCRIPT에 실행 파일 경로를 지정하세요"))
+        }
+        fail(tr(m, "install Jihoop or set JIHOOP to its executable",
+            "Jihoop을 설치하거나 JIHOOP에 실행 파일 경로를 지정하세요"))
+    }
+    args[0] = exe
+    execute(m, exe, args)
+}
+
+fn learn(m: *Manager, n: i64, rest: **u8) {
+    let args = alloc_array(*u8, m.mem, n + 4)
+    args[1] = "learn"
+    var start = 2
+    if n == 0 || (!equal(rest[0], "--ko") && !equal(rest[0], "--en")) {
+        args[2] = tr(m, "--en", "--ko")
+        start = 3
+    }
+    copy_array(args + start, rest, n)
+    invoke_compiler(m, false, args)
+}
+
+fn run_project(m: *Manager, n: i64, rest: **u8) {
+    // A dot selects just this directory. Never run an ancestor's project.
+    let manifest = manifest_in(m.mem, ".", null)
+    if manifest == null {
+        fail(tr(m, "no jihoop.jihoop here. Enter a project directory or use 'jpm init'.",
+            "이 폴더에 jihoop.jihoop이 없습니다. 프로젝트 폴더로 이동하거나 'jpm init'을 실행하세요."))
+    }
+    let entry = parse_manifest(m.mem, ".", manifest).entry
+    let script = has_suffix(entry, ".jhps")
+    if !script && !has_suffix(entry, ".jhp") { fail("expected a .jhp or .jhps entry") }
+    let args = alloc_array(*u8, m.mem, n + 6)
+    args[1] = "run"
+    args[2] = "--offline"
+    let start = if script { 3 } else { 4 }
+    if !script { args[3] = tr(m, "--en", "--ko") }
+    args[start] = "--"
+    copy_array(args + start + 1, rest, n)
+    invoke_compiler(m, script, args)
+}
+
 fn add_package(m: *Manager, name: *u8) -> i64 {
     if !valid_alias(name) { fail("expected a dependency alias") }
     var p = registry_item(m, name)
