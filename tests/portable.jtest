@@ -16,10 +16,8 @@ group portable "Native package transactions on the current host" {
     }
     test source "Run the installed command and preserve literal arguments, status and Unicode paths" {
         write "${tmp}/앱 source.jhp" `
-            import std.io
             fn main(argc: i64, argv: **u8) -> i64 {
-                var i = 1
-                while i < argc { io.println(argv[i]); i += 1 }
+                for i in 1..argc { println(argv[i]) }
                 42
             }
         `

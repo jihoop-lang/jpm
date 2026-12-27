@@ -32,9 +32,8 @@ fn replace_installation(a: *Arena, stage: *u8, dir: *u8) -> bool {
 fn launch_if_managed(argc: i64, argv: **u8) {}
 
 fn link_tools(a: *Arena, jbuild: *u8) -> i64 {
-    var names = ["jbuild", "jihoop", "jihoop-script"]
-    var i = 0
-    while i < 3 {
+    let names: [3]*u8 = ["jbuild", "jihoop", "jihoop-script"]
+    for i in 0..names.len {
         let tool = names[i]
         let target = file_at(a, "out", tool)
         let sibling = file_at(a, file_at(a, "..", tool), target)
@@ -43,7 +42,6 @@ fn link_tools(a: *Arena, jbuild: *u8) -> i64 {
             let relative = if i == 0 { jbuild } else { file_at(a, "..", source) }
             if !symlink(relative, target) { fail(join(a, "cannot link ", tool)) }
         }
-        i += 1
     }
     0
 }

@@ -135,7 +135,7 @@ fn remove_app(m: *Manager, name: *u8) {
         if os_remove(link) != 0 { fail("cannot unlink command") }
     }
     if !clear_stage(a, dir) { fail("incomplete removal") }
-    os_close(lock)
+    os_close(lock);
 }
 
 fn run_app(m: *Manager, name: *u8, n: i64, rest: **u8) {

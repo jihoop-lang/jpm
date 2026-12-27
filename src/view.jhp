@@ -15,11 +15,11 @@ fn ink(fg: i64, bg: i64) -> i64 { ui.style(fg, bg, 0) }
 fn bold(fg: i64, bg: i64) -> i64 { ui.style(fg, bg, ui.BOLD) }
 
 fn left(f: *ui.Frame, x: i64, y: i64, w: i64, s: *u8, color: i64) {
-    ui.label(f, x, y, w, s, ui.ALIGN_LEFT, color)
+    ui.label(f, x, y, w, s, ui.ALIGN_LEFT, color);
 }
 
 fn right(f: *ui.Frame, x: i64, y: i64, w: i64, s: *u8, color: i64) {
-    ui.label(f, x, y, w, s, ui.ALIGN_RIGHT, color)
+    ui.label(f, x, y, w, s, ui.ALIGN_RIGHT, color);
 }
 
 fn wrap(f: *ui.Frame, x: i64, y: i64, w: i64, rows: i64, s: *u8, color: i64) {
