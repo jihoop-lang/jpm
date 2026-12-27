@@ -192,7 +192,7 @@ fn draw_actions(f: *ui.Frame, v: *View) {
             keys = join(a, hint, method)
         }
     } else if v.mode == BUSY {
-        let spin = "◐◓◑◒"
+        let spin: *u8 = "◐◓◑◒"
         action = join(a, substring(a, spin + (ui.millis() / 100 % 4) * 3, 3), join(a, "  ", join(a, action_text(v), "…")))
         keys = tr(m, "Esc  Cancel", "Esc  중단")
         color = GOLD
